@@ -21,9 +21,15 @@ fi
 
 # The relay is the Wayland client Lipstick sees: we give it the launcher's
 # name so that the app switcher associates the icon and title with it.
-bash -c 'exec -a "$0" python3 "$@"' "$0" "$ICI/wl-relais.py" "$RUN/$NOM" &
+# Full path to python3: where bash is BusyBox (no gnu-bash installed),
+# "exec -a" does not search PATH and fails with "python3: not found".
+bash -c 'exec -a "$0" "$@"' "$0" "$(command -v python3)" "$ICI/wl-relais.py" "$RUN/$NOM" &
 RELAIS=$!
-trap 'kill $RELAIS 2>/dev/null; rm -f "$RUN/$NOM"' EXIT INT TERM
+# Firefox's audio streams ignore the Sailfish media volume: this copies it
+# onto them, so that the volume keys work.
+python3 "$ICI/suivi_volume.py" &
+VOLUME=$!
+trap 'kill $RELAIS $VOLUME 2>/dev/null; rm -f "$RUN/$NOM"' EXIT INT TERM
 i=0
 while [ ! -S "$RUN/$NOM" ] && [ $i -lt 100 ]; do i=$((i+1)); sleep 0.05; done
 wait $PREPARATION

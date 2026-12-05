@@ -55,6 +55,7 @@ Retrait : `./install.sh --desinstaller`.
 | `profil/langues.js` | traductions des libellés ajoutés (langue de l'interface de Firefox) |
 | `profil/sailfish.js` | menus et barres ; chargé par l'autoconfig (`profil/autoconfig.js`, `profil/sailfish.cfg`) installée dans une extension Flatpak locale |
 | `ouvrir-lien` | ouverture d'un lien par Sailfish |
+| `suivi_volume.py` | fait suivre au son de Firefox le volume des médias de Sailfish (touches de volume) |
 | `marionette.py`, `appui`, `ecouteurs.js` | outils de diagnostic |
 
 L'échelle d'affichage est calculée d'après la largeur de l'écran (page de

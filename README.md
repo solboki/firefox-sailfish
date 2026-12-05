@@ -55,6 +55,7 @@ stay in place. Update: `git pull`, then restart Firefox. Removal:
 | `profil/sailfish.js` | menus and bars; loaded by the autoconfig (`profil/autoconfig.js`, `profil/sailfish.cfg`) installed in a local Flatpak extension |
 | `profil/langues.js` | translations of the added labels (follows Firefox's interface language) |
 | `ouvrir-lien` | opening a link from Sailfish |
+| `suivi_volume.py` | makes Firefox's sound follow the Sailfish media volume (volume keys) |
 | `marionette.py`, `appui`, `ecouteurs.js` | diagnostic tools |
 
 The display scale is computed from the screen width (375-point wide page);
