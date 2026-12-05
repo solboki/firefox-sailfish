@@ -1,0 +1,39 @@
+#!/bin/sh
+# Lance Firefox (Flatpak, binaire officiel) sur Sailfish OS à travers wl-relais.
+ICI="$(dirname "$(readlink -f "$0")")"
+RUN="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+NOM="wayland-ffx-$$"
+EXT=/usr/lib/aarch64-linux-gnu/GL/host
+
+# Réglages mobiles, style Sailfish et couleurs de l'ambiance, à chaque lancement.
+python3 "$ICI/preparer_profil.py" &
+PREPARATION=$!
+
+# Le portail de documents de Flatpak peut rester bloqué (« Transport endpoint
+# is not connected ») : Flatpak refuse alors tout lancement. On le répare.
+if [ -e "$RUN/doc" ] || grep -q " $RUN/doc " /proc/mounts; then
+    if ! ls "$RUN/doc" >/dev/null 2>&1; then
+        fusermount -u "$RUN/doc" 2>/dev/null || fusermount -uz "$RUN/doc" 2>/dev/null
+        systemctl --user restart xdg-document-portal 2>/dev/null
+        sleep 1
+    fi
+fi
+
+# Le relais est le client Wayland que voit Lipstick : on lui donne le nom du
+# lanceur pour que l'écran des applications lui associe l'icône et le titre.
+bash -c 'exec -a "$0" python3 "$@"' "$0" "$ICI/wl-relais.py" "$RUN/$NOM" &
+RELAIS=$!
+trap 'kill $RELAIS 2>/dev/null; rm -f "$RUN/$NOM"' EXIT INT TERM
+i=0
+while [ ! -S "$RUN/$NOM" ] && [ $i -lt 100 ]; do i=$((i+1)); sleep 0.05; done
+wait $PREPARATION
+
+WAYLAND_DISPLAY="$NOM" flatpak run --user \
+    --filesystem=/system:ro --filesystem=/vendor:ro --filesystem=/apex:ro \
+    --device=all \
+    --env=MOZ_ENABLE_WAYLAND=1 \
+    --env=HYBRIS_EGLPLATFORM_DIR=$EXT/lib64/libhybris \
+    --env=HYBRIS_LINKER_DIR=$EXT/lib64/libhybris/linker \
+    --env=HYBRIS_LD_LIBRARY_PATH=$EXT/libexec/droid-hybris/system/lib64:/usr/libexec/droid-hybris/system/lib64:/vendor/lib64:/system/lib64 \
+    $FIREFOX_SAILFISH_FLATPAK_ARGS \
+    org.mozilla.firefox "$@"

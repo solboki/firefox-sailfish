@@ -1,0 +1,47 @@
+/* Firefox sur Sailfish OS : page d'accueil sur une seule colonne, à la largeur de l'écran. */
+@-moz-document url("about:home"), url("about:newtab") {
+  .container.nova-enabled {
+    display: block !important;
+    padding-inline: 12px !important;
+  }
+  aside.sidebar-inline-start, aside.sidebar-inline-end { display: none !important; }
+  .sticky-search-sentinel, .search-wrapper, .content, .content-full-width {
+    width: auto !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+  .search-wrapper, .content, .content-full-width { margin-block: 16px !important; }
+  .content, .content-full-width {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+  .content-full-width section, .content-full-width .ds-card-grid > * {
+    grid-column: 1 / -1 !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+  .top-sites-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    justify-items: center !important;
+    width: auto !important;
+    margin-inline: 0 !important;
+  }
+  html, body { overflow-x: hidden !important; }
+  dialog.customize-menu { width: 100vw !important; max-width: 100vw !important; }
+}
+
+/* Pages internes pensées pour le bureau (paramètres, vue des onglets,
+   historique, extensions…) : on les réduit pour qu'elles tiennent en largeur. */
+@-moz-document url-prefix("about:preferences"), url-prefix("about:firefoxview"),
+  url-prefix("about:addons"), url-prefix("about:logins"), url-prefix("about:config"),
+  url-prefix("about:downloads"), url-prefix("about:support"), url-prefix("about:profiles") {
+  :root { zoom: 0.7 !important; }
+}
+
+/* Vue des onglets, de l'historique et des onglets fermés (Firefox View) */
+@-moz-document url-prefix("about:firefoxview") {
+  .main-container { min-width: 0 !important; }
+  main#pages { padding-inline: 4px !important; margin-inline: 0 !important; }
+  .main-container { padding-inline: 4px !important; margin-inline: 0 !important; width: auto !important; max-width: none !important; }
+  moz-page-nav { margin-inline: 4px 0 !important; }
+  html, body { overflow-x: hidden !important; }
+}

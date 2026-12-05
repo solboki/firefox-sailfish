@@ -1,0 +1,81 @@
+# Firefox on Sailfish OS (Flatpak adaptation)
+
+*[Français](README.fr.md)*
+
+This project runs the **official, unmodified Firefox from Flathub** on
+Sailfish OS, with an interface adapted to the phone and to the Sailfish look.
+It contains no Firefox code: only what is needed around it.
+
+Independent project, not affiliated with Mozilla or Jolla. Firefox is a
+trademark of the Mozilla Foundation.
+
+## What it brings
+
+- **Wayland relay** (`wl-relais.py`) between Firefox and Lipstick: Firefox
+  starts (Lipstick only offers `wl_compositor` v3), touch and the Sailfish
+  virtual keyboard (Maliit) work, menus react to taps, the window thumbnail
+  shows in the app switcher.
+- **Sailfish-styled mobile interface**: single bar at the bottom, colours of
+  the current ambience, Sail Sans font, compact menu, "See more" panel,
+  scaled-down internal pages.
+- **Configurable bars**: long press on the bar to choose and order the buttons
+  of the main bar and of an extra pull-up bar (swipe up on the bar), including
+  a "Translate page" button.
+- **Opening links**: Sailfish offers Firefox among the browsers; a link opens
+  in a new tab when Firefox is already running.
+
+## Requirements
+
+- Sailfish OS on aarch64 (developed on Sailfish OS 5.2).
+- `flatpak` and `flatpak-runner` (rinigus' packages, OBS repository
+  `home:rinigus:flatpak`), `python3-dbus`, `python3-gobject`. This is the only
+  step that needs root (`devel-su`).
+
+## Installation
+
+```sh
+git clone https://github.com/solboki/firefox-sailfish ~/src/firefox-sailfish
+cd ~/src/firefox-sailfish
+./install.sh
+```
+
+The script installs Firefox from Flathub for the user (`--user`), prepares the
+phone's graphics extension, then creates the launchers. The cloned folder must
+stay in place. Update: `git pull`, then restart Firefox. Removal:
+`./install.sh --desinstaller`.
+
+## How it works
+
+| File | Role |
+| --- | --- |
+| `firefox-sailfish` | launcher: prepares the profile, starts the relay, then Firefox |
+| `wl-relais.py`, `maliit_pont.py` | Wayland relay and bridge to the Sailfish keyboard |
+| `preparer_profil.py` | at each start: preferences, style sheets, ambience colours, link associations |
+| `profil/userChrome.css`, `profil/userContent.css` | style of the interface and of internal pages |
+| `profil/sailfish.js` | menus and bars; loaded by the autoconfig (`profil/autoconfig.js`, `profil/sailfish.cfg`) installed in a local Flatpak extension |
+| `profil/langues.js` | translations of the added labels (follows Firefox's interface language) |
+| `ouvrir-lien` | opening a link from Sailfish |
+| `marionette.py`, `appui`, `ecouteurs.js` | diagnostic tools |
+
+The display scale is computed from the screen width (375-point wide page);
+`FIREFOX_SAILFISH_ECHELLE=2.5` forces another value. `WL_RELAIS_DEBUG=1` makes
+the relay verbose. Source comments are in French.
+
+## Translations
+
+Added labels exist in French (source), English, German, Spanish, Italian,
+Portuguese, Dutch, Polish, Russian, Finnish, Swedish and Chinese; English is
+used for any other language. Translations other than French have not been
+reviewed by native speakers: corrections and new languages are welcome in
+`profil/langues.js`.
+
+## Known limits
+
+- Tested on a single phone model.
+- Landscape mode not handled; keyboard word prediction disabled.
+- No speech synthesis.
+- Firefox's "Customize toolbar" mode is replaced by the button chooser panel.
+
+## Licence
+
+[Mozilla Public License 2.0](LICENSE).

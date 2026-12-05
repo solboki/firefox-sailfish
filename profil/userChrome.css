@@ -1,0 +1,363 @@
+/* Firefox sur Sailfish OS — interface au style Sailfish.
+   Les couleurs viennent de l'ambiance du téléphone : le lanceur écrit
+   ambiance.css (variables --sf-*) à chaque démarrage. */
+@import url("ambiance.css");
+
+:root {
+  --sf-fond-barre: color-mix(in srgb, var(--sf-surbrillance) 10%, var(--sf-fond));
+  --sf-fond-champ: color-mix(in srgb, var(--sf-primaire) 10%, transparent);
+  --sf-appui: color-mix(in srgb, var(--sf-surbrillance) 30%, transparent);
+  --sf-taille-bouton: 38px;
+
+  /* couleurs de Firefox ramenées à l'ambiance */
+  --toolbar-bgcolor: var(--sf-fond-barre) !important;
+  --toolbar-color: var(--sf-primaire) !important;
+  --toolbox-bgcolor: var(--sf-fond-barre) !important;
+  --toolbox-bgcolor-inactive: var(--sf-fond-barre) !important;
+  --toolbox-textcolor: var(--sf-primaire) !important;
+  --toolbox-textcolor-inactive: var(--sf-primaire) !important;
+  --toolbar-field-background-color: var(--sf-fond-champ) !important;
+  --toolbar-field-color: var(--sf-primaire) !important;
+  --toolbar-field-border-color: transparent !important;
+  --toolbar-field-focus-background-color: var(--sf-fond-barre) !important;
+  --toolbar-field-focus-color: var(--sf-surbrillance) !important;
+  --toolbar-field-focus-border-color: transparent !important;
+  --toolbarbutton-icon-fill: var(--sf-primaire) !important;
+  --toolbarbutton-hover-background: transparent !important;
+  --toolbarbutton-active-background: var(--sf-appui) !important;
+  --arrowpanel-background: var(--sf-fond-barre) !important;
+  --arrowpanel-color: var(--sf-primaire) !important;
+  --arrowpanel-border-color: transparent !important;
+  --panel-separator-color: color-mix(in srgb, var(--sf-primaire) 15%, transparent) !important;
+  --urlbarView-highlight-background: var(--sf-appui) !important;
+  --urlbarView-highlight-color: var(--sf-primaire) !important;
+  --urlbar-box-bgcolor: transparent !important;
+  --focus-outline-color: transparent !important;
+  --color-accent-primary: var(--sf-surbrillance) !important;
+  --chrome-content-separator-color: transparent !important;
+  --tabpanel-background-color: var(--sf-fond) !important;
+
+  font-family: "Sail Sans Pro", "Source Sans Pro", sans-serif !important;
+}
+
+/* la fenêtre doit tenir dans la largeur de l'écran */
+:root, body { min-width: 0 !important; }
+
+/* --- une seule barre, en bas, comme le navigateur Sailfish ----------- */
+#navigator-toolbox {
+  order: 2 !important;
+  border: none !important;
+  background: var(--sf-fond-barre) !important;
+}
+#browser { order: 1 !important; }
+#TabsToolbar, #PersonalToolbar, #toolbar-menubar, #titlebar .titlebar-buttonbox-container {
+  display: none !important;
+}
+#nav-bar {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 6px 4px !important;
+}
+
+/* boutons : grandes cibles tactiles, pas de survol, appui en surbrillance */
+#nav-bar toolbarbutton:not(#urlbar toolbarbutton) {
+  min-width: var(--sf-taille-bouton) !important;
+  min-height: var(--sf-taille-bouton) !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  justify-content: center !important;
+}
+#nav-bar .toolbarbutton-icon, #nav-bar .toolbarbutton-badge-stack {
+  background: transparent !important;
+  border-radius: 50% !important;
+  box-sizing: content-box !important;
+  width: 20px !important;
+  height: 20px !important;
+  padding: 9px !important;
+}
+#nav-bar toolbarbutton:active .toolbarbutton-icon,
+#nav-bar toolbarbutton[open] .toolbarbutton-icon,
+#nav-bar toolbarbutton:active .toolbarbutton-badge-stack,
+#nav-bar toolbarbutton[open] .toolbarbutton-badge-stack {
+  background: var(--sf-appui) !important;
+  fill: var(--sf-surbrillance) !important;
+}
+#nav-bar .toolbarbutton-badge-stack > .toolbarbutton-icon {
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+#nav-bar toolbarbutton, #PanelUI-menu-button { align-self: center !important; }
+#nav-bar toolbarbutton[disabled] .toolbarbutton-icon { opacity: 0.3 !important; }
+
+/* ce qui n'a pas sa place sur un téléphone */
+#sidebar-button, #forward-button, #downloads-button:not([open]):not([progress]),
+#unified-extensions-button, #fxa-toolbar-menu-button, #ipprotection-button,
+#nav-bar toolbarspring, #vertical-spacer, #tracking-protection-icon-container,
+#urlbar-searchmode-switcher, #page-action-buttons, .urlbar-go-button {
+  display: none !important;
+}
+
+/* champ d'adresse : sobre, texte centré tant qu'on ne saisit pas */
+#urlbar-container {
+  margin-inline: 4px !important;
+  min-width: 90px !important;
+  width: auto !important;
+  flex: 1 1 0 !important;
+}
+#nav-bar-customization-target { min-width: 0 !important; }
+#PanelUI-button { margin: 0 !important; padding: 0 !important; border: none !important; align-self: center !important; }
+#nav-bar-overflow-button { display: none !important; }
+#urlbar { --urlbar-container-height: 44px !important; }
+#urlbar-background, .urlbar-background {
+  border: none !important;
+  border-radius: 22px !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+#urlbar-input, .urlbar-input { font-size: 16px !important; }
+#trust-icon-container, #identity-box, #tracking-protection-icon-container,
+#identity-permission-box, #notification-popup-box { display: none !important; }
+#urlbar:not([focused]) .urlbar-input-container { padding-inline: 14px !important; }
+
+/* --- saisie d'une adresse : le champ prend toute la barre, les
+       suggestions s'ouvrent vers le haut, au-dessus de la barre -------- */
+#nav-bar:has(#urlbar[focused]) :is(#back-button, #stop-reload-button, #new-tab-button, #alltabs-button, #PanelUI-button) {
+  display: none !important;
+}
+#urlbar .searchmode-switcher, #urlbar #remote-control-box { display: none !important; }
+#urlbar[open] > .urlbar-background { inset: 0 !important; border-radius: 22px !important; }
+#urlbar .urlbarView {
+  position: fixed !important;
+  inset: auto 0 52px 0 !important;
+  width: 100vw !important;
+  max-width: none !important;
+  max-height: calc(100vh - 64px) !important;
+  margin: 0 !important;
+  padding: 4px 0 !important;
+  overflow-y: auto !important;
+  background: var(--sf-fond-barre) !important;
+  color: var(--sf-primaire) !important;
+  border: none !important;
+  border-radius: 12px 12px 0 0 !important;
+}
+#urlbar .urlbarView-background { display: none !important; }
+#urlbar .urlbarView-row { min-height: 48px !important; align-items: center !important; }
+#urlbar .urlbarView-row-inner { padding-block: 10px !important; }
+#urlbar .urlbarView-url, #urlbar .urlbarView-action { color: var(--sf-surbrillance) !important; }
+#urlbar .search-one-offs { display: none !important; }
+#urlbar .urlbarView-row { border-radius: 0 !important; }
+#urlbar .urlbarView-row[selected], #urlbar .urlbarView-row:active,
+#urlbar .urlbarView-row[selected] > .urlbarView-row-inner, #urlbar .urlbarView-row-inner[selected] {
+  background: var(--sf-appui) !important;
+  color: var(--sf-primaire) !important;
+  border-radius: 0 !important;
+  outline: none !important;
+}
+#urlbar .urlbarView-row[label]::before { display: none !important; }
+#urlbar .urlbarView-row[type="tabtosearch"], #urlbar .urlbarView-row[type="tip"] { display: none !important; }
+
+/* --- menus et panneaux : à la manière des menus Sailfish --------------
+   Largeur réduite au contenu, sans bordure ni ombre, lignes hautes au
+   texte aligné à gauche, surbrillance de l'ambiance à l'appui. */
+panel, menupopup {
+  --sf-fond-menu: color-mix(in srgb, var(--sf-surbrillance) 14%, var(--sf-fond));
+  --panel-background: var(--sf-fond-menu) !important;
+  --arrowpanel-background: var(--sf-fond-menu) !important;
+  --panel-color: var(--sf-primaire) !important;
+  --arrowpanel-color: var(--sf-primaire) !important;
+  --panel-border-color: transparent !important;
+  --arrowpanel-border-color: transparent !important;
+  --panel-border-radius: 0 !important;
+  --arrowpanel-border-radius: 0 !important;
+  --panel-shadow-margin: 0px !important;
+  --panel-shadow: none !important;
+  --panel-background-color: var(--sf-fond-menu) !important;
+  --panel-text-color: var(--sf-primaire) !important;
+  --panel-box-shadow: none !important;
+  --panel-box-shadow-margin: 0px !important;
+  --panel-padding: 0 !important;
+  --panel-padding-block: 0 !important;
+  --arrowpanel-padding: 0 !important;
+  --arrowpanel-menuitem-margin: 0 !important;
+  --arrowpanel-menuitem-margin-inline: 0 !important;
+  --arrowpanel-menuitem-border-radius: 0 !important;
+  --arrowpanel-menuitem-padding-inline: 20px !important;
+  --panel-subview-body-padding: 0 !important;
+  --menu-panel-width: auto !important;
+  --menu-panel-width-wide: auto !important;
+  margin: 0 !important;
+  font-family: "Sail Sans Pro", "Source Sans Pro", sans-serif !important;
+}
+panelmultiview, panelview, .panel-viewcontainer, .panel-viewstack {
+  min-width: 0 !important;
+  max-width: 100vw !important;
+}
+panelview { width: auto !important; min-width: 180px !important; }
+.panel-subview-body { padding: 0 !important; }
+.subviewbutton, menuitem, menu {
+  min-height: 44px !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  font-size: 16px !important;
+  padding-inline: 20px !important;
+}
+/* ni icônes ni raccourcis clavier : inutiles sur un téléphone */
+.subviewbutton:not(.subviewbutton-back, .subviewbutton-iconic) > .toolbarbutton-icon,
+.subviewbutton > .toolbarbutton-shortcut,
+.subviewbutton[shortcut]::after,
+.subviewbutton-nav::after,
+menuitem > .menu-accel-container, menuitem > .menu-accel,
+menuitem > .menu-icon, menu > .menu-icon { display: none !important; }
+.subviewbutton:not(.subviewbutton-back, .subviewbutton-iconic) > .toolbarbutton-text {
+  text-align: start !important;
+  padding-inline: 0 !important;
+}
+.subviewbutton:active, .subviewbutton[open], menuitem:active, menuitem[_moz-menuactive] {
+  background: var(--sf-appui) !important;
+  color: var(--sf-surbrillance) !important;
+}
+.panel-header { min-height: 44px !important; }
+.panel-header > h1, .panel-header > h1 > span {
+  color: var(--sf-surbrillance) !important;
+  font-size: 16px !important;
+  font-weight: normal !important;
+}
+panel toolbarseparator { margin: 0 !important; }
+/* Menu principal : les entrées de bureau sont masquées ; on y accède par
+   « Voir davantage » (sailfish.js), qui déclenche ces entrées d'origine. */
+#appMenu-fxa-status2, #appMenu-create-profile-button, #appMenu-new-window-button2,
+#appMenu-tab-groups-button:not([sfvisible]), #appMenu-print-button2, #appMenu-save-file-button2,
+#appMenu-zoom-controls, #appMenu-more-button2:not([sfvisible]), #appMenu-help-button2:not([sfvisible]),
+#appMenu-quit-button2,
+#appMenu-mainView toolbarseparator { display: none !important; }
+
+/* Panneau « Voir davantage » : posé à gauche, par-dessus le menu principal */
+#sailfish-plus-panel {
+  --sf-fond-menu: color-mix(in srgb, var(--sf-surbrillance) 24%, var(--sf-fond));
+  --panel-border-color: color-mix(in srgb, var(--sf-surbrillance) 45%, transparent) !important;
+}
+#sailfish-plus-boite { min-width: 200px; }
+.sailfish-entete {
+  min-height: 44px;
+  padding-inline: 20px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--sf-surbrillance) 30%, transparent);
+}
+.sailfish-titre { color: var(--sf-surbrillance); font-size: 16px; margin: 0; }
+.sailfish-fermer {
+  appearance: none;
+  min-width: 48px; min-height: 44px;
+  margin: 0; padding: 0;
+  font-size: 20px;
+  color: var(--sf-primaire);
+  justify-content: center;
+}
+.sailfish-fermer > .toolbarbutton-icon { display: none; }
+.sailfish-fermer:active { color: var(--sf-surbrillance); background: var(--sf-appui); }
+
+/* Panneau de choix des boutons de la barre supplémentaire */
+#sailfish-perso-panel {
+  --sf-fond-menu: color-mix(in srgb, var(--sf-surbrillance) 24%, var(--sf-fond));
+}
+#sailfish-perso-boite { width: 320px; max-width: 100vw; }
+#sailfish-perso-liste { height: 396px; overflow: hidden; }
+#sailfish-perso-onglets { border-bottom: 1px solid color-mix(in srgb, var(--sf-surbrillance) 30%, transparent); }
+.sailfish-perso-onglet {
+  appearance: none;
+  min-height: 44px; margin: 0; padding: 0;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--sf-secondaire);
+  border-bottom: 3px solid transparent;
+}
+.sailfish-perso-onglet[actif] { color: var(--sf-surbrillance); border-bottom-color: var(--sf-surbrillance); }
+.sailfish-perso-onglet > .toolbarbutton-icon { display: none; }
+.sailfish-perso-section {
+  margin: 0; padding: 10px 20px 4px;
+  font-size: 12px;
+  color: var(--sf-surbrillance-secondaire);
+}
+.sailfish-perso-ligne { min-height: 44px; }
+.sailfish-perso-ligne:not([present]) > .sailfish-perso-nom { opacity: 0.6; }
+.sailfish-perso-nom, .sailfish-perso-fleche, .sailfish-perso-defaut {
+  appearance: none;
+  min-height: 44px;
+  margin: 0;
+  color: var(--sf-primaire);
+  font-size: 16px;
+  -moz-context-properties: fill, fill-opacity;
+  fill: currentColor;
+}
+.sailfish-perso-nom { padding-inline: 20px 4px; justify-content: start; min-width: 0; overflow: hidden; }
+.sailfish-perso-nom > .toolbarbutton-icon { width: 18px; height: 18px; margin-inline-end: 14px; flex: 0 0 auto; }
+.sailfish-perso-nom > .toolbarbutton-text { text-align: start; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sailfish-perso-fleche { flex: 0 0 auto; min-width: 46px; width: 46px; font-size: 20px; justify-content: center; padding: 0; }
+.sailfish-perso-fleche[inactif] { visibility: hidden; }
+.sailfish-perso-fleche > .toolbarbutton-icon, .sailfish-perso-defaut > .toolbarbutton-icon { display: none; }
+.sailfish-perso-defaut { font-size: 13px; padding-inline: 10px; color: var(--sf-secondaire); }
+.sailfish-perso-nom:active, .sailfish-perso-fleche:active, .sailfish-perso-defaut:active, .sailfish-perso-onglet:active {
+  background: var(--sf-appui); color: var(--sf-surbrillance);
+}
+/* nos boutons placés dans la barre principale */
+#nav-bar .sailfish-w > .toolbarbutton-icon { -moz-context-properties: fill, fill-opacity; fill: currentColor; }
+#nav-bar .sailfish-w > .toolbarbutton-text { display: none !important; }
+#sailfish-barre2-vide { color: var(--sf-secondaire); margin-inline: 16px; }
+
+/* --- barre supplémentaire escamotable (sailfish.js) ------------------- */
+#sailfish-barre2 {
+  min-height: 48px;
+  overflow: hidden;
+  background: var(--sf-fond-barre);
+  border-bottom: 1px solid color-mix(in srgb, var(--sf-surbrillance) 25%, transparent);
+  padding-inline: 4px;
+}
+#sailfish-barre2[hidden] { display: none; }
+.sailfish-barre2-bouton {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 48px; height: 44px;
+  margin: 0 2px; padding: 0;
+  border-radius: 22px;
+  justify-content: center;
+  color: var(--sf-primaire);
+  -moz-context-properties: fill, fill-opacity;
+  fill: currentColor;
+}
+.sailfish-barre2-bouton > .toolbarbutton-icon { width: 20px; height: 20px; }
+.sailfish-barre2-bouton > .toolbarbutton-text { display: none; }
+.sailfish-barre2-bouton:active { background: var(--sf-appui); color: var(--sf-surbrillance); }
+#sailfish-annonce {
+  margin: 0; padding: 8px 20px;
+  background: color-mix(in srgb, var(--sf-surbrillance) 24%, var(--sf-fond));
+  color: var(--sf-primaire);
+  font-size: 14px;
+}
+#sailfish-annonce[hidden] { display: none; }
+
+/* Fenêtres de notification (mot de passe, autorisations…) : ce ne sont pas
+   des menus, elles gardent leurs marges intérieures. */
+#notification-popup {
+  --arrowpanel-padding: 16px !important;
+  --panel-padding: 0 !important;
+  --panel-border-radius: 12px !important;
+  --arrowpanel-border-radius: 12px !important;
+}
+#notification-popup popupnotification { --panel-padding: 16px !important; max-width: 100vw !important; }
+/* … et la police de l'interface, plus petite et plus fine que celle de bureau */
+#notification-popup, #notification-popup popupnotification,
+#notification-popup label, #notification-popup description,
+#notification-popup button, #notification-popup input, #notification-popup checkbox {
+  font-family: "Sail Sans Pro", "Source Sans Pro", sans-serif !important;
+  font-size: 13px !important;
+  font-weight: 300 !important;
+}
+#notification-popup .popup-notification-description {
+  font-size: 15px !important;
+  font-weight: 400 !important;
+}
+#notification-popup {
+  --button-font-weight: 400 !important;
+  --font-weight-semibold: 400 !important;
+  --font-weight-bold: 400 !important;
+}

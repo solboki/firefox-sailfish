@@ -1,0 +1,48 @@
+{
+ "placements": {
+  "widget-overflow-fixed-list": [],
+  "unified-extensions-area": [],
+  "nav-bar": [
+   "back-button",
+   "urlbar-container",
+   "stop-reload-button",
+   "new-tab-button",
+   "alltabs-button",
+   "downloads-button",
+   "unified-extensions-button",
+   "forward-button",
+   "vertical-spacer"
+  ],
+  "toolbar-menubar": [
+   "menubar-items"
+  ],
+  "TabsToolbar": [
+   "tabbrowser-tabs",
+   "customizableui-special-spring3",
+   "smartwindow-group-tabs-button",
+   "ai-window-toggle"
+  ],
+  "vertical-tabs": [],
+  "PersonalToolbar": [
+   "import-button",
+   "personal-bookmarks"
+  ]
+ },
+ "seen": [
+  "reset-pbm-toolbar-button",
+  "smartwindow-group-tabs-button",
+  "ai-window-toggle",
+  "developer-button",
+  "screenshot-button",
+  "ipprotection-button"
+ ],
+ "dirtyAreaCache": [
+  "nav-bar",
+  "TabsToolbar",
+  "vertical-tabs",
+  "PersonalToolbar",
+  "toolbar-menubar"
+ ],
+ "currentVersion": 28,
+ "newElementCount": 3
+}

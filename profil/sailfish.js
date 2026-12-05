@@ -1,0 +1,559 @@
+/* Chargé dans chaque fenêtre de navigation par sailfish.cfg (autoconfig).
+   Ajoute au menu principal l'entrée « Voir davantage » : un second panneau,
+   ouvert à gauche par-dessus le menu, qui donne accès aux entrées de bureau
+   masquées du menu principal (userChrome.css). Chaque ligne déclenche
+   l'entrée d'origine, restée dans le menu principal. */
+if (!window.sailfishT) {
+  try {
+    Services.scriptloader.loadSubScript("resource://sailfish/langues.js?" + Date.now(), window);
+  } catch (e) {
+    console.error(e);
+  }
+  window.sailfishT = window.sailfishT || (texte => texte);
+}
+(function () {
+  const t = window.sailfishT;
+  // [identifiant de l'entrée d'origine, libellé de secours, garder le menu ouvert]
+  const ENTREES = [
+    ["appMenu-fxa-label2", t("Compte Firefox")],
+    ["appMenu-new-window-button2", t("Nouvelle fenêtre")],
+    ["appMenu-tab-groups-button", t("Groupes d’onglets"), true],
+    ["appMenu-create-profile-button", t("Créer un nouveau profil")],
+    ["appMenu-print-button2", t("Imprimer")],
+    ["appMenu-save-file-button2", t("Enregistrer sous…")],
+    ["appMenu-zoomEnlarge-button2", t("Zoom avant"), true],
+    ["appMenu-zoomReduce-button2", t("Zoom arrière"), true],
+    ["appMenu-zoomReset-button2", t("Taille normale"), true],
+    ["appMenu-fullscreen-button2", t("Plein écran")],
+    ["appMenu-more-button2", t("Outils supplémentaires"), true],
+    ["appMenu-help-button2", t("Aide et signalements"), true],
+    ["appMenu-quit-button2", t("Quitter")],
+  ];
+  // entrées qui ouvrent un sous-menu du menu principal : on referme seulement
+  // le panneau « Voir davantage »
+  const SOUS_MENUS = ["appMenu-tab-groups-button", "appMenu-more-button2", "appMenu-help-button2"];
+
+  function xul(nom, attributs, parent) {
+    const e = document.createXULElement(nom);
+    for (const [cle, valeur] of Object.entries(attributs || {})) {
+      e.setAttribute(cle, valeur);
+    }
+    parent?.appendChild(e);
+    return e;
+  }
+
+  function creerPanneau() {
+    let panneau = document.getElementById("sailfish-plus-panel");
+    if (panneau) {
+      return panneau;
+    }
+    panneau = xul("panel", {
+      id: "sailfish-plus-panel",
+      class: "panel-no-padding",
+      type: "arrow",
+      orient: "vertical",
+      level: "top",
+    });
+    const boite = xul("vbox", { id: "sailfish-plus-boite" }, panneau);
+    const entete = xul("hbox", { id: "sailfish-plus-entete", class: "sailfish-entete", align: "center" }, boite);
+    xul("label", { id: "sailfish-plus-titre", class: "sailfish-titre", value: t("Voir davantage"), flex: "1" }, entete);
+    const fermer = xul("toolbarbutton", { id: "sailfish-plus-fermer", class: "sailfish-fermer", label: "✕", tooltiptext: t("Fermer") }, entete);
+    fermer.addEventListener("command", () => panneau.hidePopup());
+    const perso = xul("toolbarbutton", { class: "subviewbutton sailfish-plus-ligne", label: t("Choisir les boutons de la barre") }, boite);
+    perso.addEventListener("command", () => {
+      panneau.hidePopup();
+      PanelUI.hide();
+      setTimeout(() => window.sailfishPersonnaliser?.(), 300);
+    });
+    for (const [id, secours, garder] of ENTREES) {
+      const origine = PanelMultiView.getViewNode(document, id);
+      if (!origine) {
+        continue;
+      }
+      const ligne = xul("toolbarbutton", { class: "subviewbutton sailfish-plus-ligne" }, boite);
+      ligne.setAttribute("label", id.includes("zoom") || id.includes("fxa") ? secours : origine.getAttribute("label") || secours);
+      ligne.addEventListener("command", () => {
+        if (!garder || SOUS_MENUS.includes(id)) {
+          panneau.hidePopup();
+        }
+        if (SOUS_MENUS.includes(id)) {
+          // le sous-menu a besoin de son entrée d'origine visible pour s'ouvrir
+          origine.setAttribute("sfvisible", "true");
+          const menu = document.getElementById("appMenu-popup");
+          const cacher = () => origine.removeAttribute("sfvisible");
+          menu.addEventListener("ViewShown", cacher, { once: true });
+          menu.addEventListener("popuphidden", cacher, { once: true });
+        }
+        origine.doCommand ? origine.doCommand() : origine.click();
+      });
+    }
+    document.getElementById("mainPopupSet").appendChild(panneau);
+    return panneau;
+  }
+
+  function preparer() {
+    if (PanelMultiView.getViewNode(document, "sailfish-plus-button")) {
+      return true;
+    }
+    const reglages = PanelMultiView.getViewNode(document, "appMenu-settings-button");
+    if (!reglages) {
+      return false;
+    }
+    const bouton = xul("toolbarbutton", {
+      id: "sailfish-plus-button",
+      class: "subviewbutton",
+      label: t("Voir davantage"),
+      closemenu: "none",
+    });
+    bouton.addEventListener("command", () => {
+      // bord gauche de l'écran, bas du panneau posé sur la barre
+      const panneau = creerPanneau();
+      const hauteur = 44 * panneau.querySelectorAll("toolbarbutton").length + 2;
+      const bas = document.getElementById("nav-bar").screenY;
+      panneau.openPopupAtScreen(window.mozInnerScreenX, Math.max(window.mozInnerScreenY, bas - hauteur), false);
+    });
+    reglages.after(bouton);
+    return true;
+  }
+
+  try {
+    if (!preparer()) {
+      document.getElementById("PanelUI-menu-button")?.addEventListener("mousedown", preparer, { capture: true });
+    }
+  } catch (e) {
+    console.error("sailfish.js", e);
+  }
+})();
+
+/* Barre d'outils supplémentaire, escamotable : on la fait apparaître en
+   glissant vers le haut sur la barre principale, disparaître en glissant vers
+   le bas, et on la fait défiler du doigt pour atteindre tous ses boutons.
+   Un appui long sur les barres ouvre le choix des boutons (à la place du
+   mode de personnalisation de bureau de Firefox, inutilisable au doigt). */
+(function () {
+  const t = window.sailfishT;
+  if (document.getElementById("sailfish-barre2")) {
+    return;
+  }
+  const barre = document.getElementById("nav-bar");
+  if (!barre) {
+    return;
+  }
+  // 1 : barre principale (celle du champ d'adresse), 2 : barre supplémentaire
+  const PREFS = { 1: "sailfish.barre1.boutons", 2: "sailfish.barre2.boutons" };
+  const UA = "general.useragent.override";
+  const commande = id => () => {
+    const c = document.getElementById(id);
+    c ? c.doCommand() : goDoCommand(id);
+  };
+  // entrée du menu principal (même masquée) déclenchée telle quelle
+  const duMenu = id => () => PanelMultiView.getViewNode(document, id)?.doCommand();
+  // Court message au-dessus des barres
+  let annonceur = null;
+  let minuterie = null;
+  function annonce(texte) {
+    if (!annonceur) {
+      annonceur = document.createXULElement("label");
+      annonceur.id = "sailfish-annonce";
+      document.getElementById("sailfish-barre2").before(annonceur);
+    }
+    annonceur.setAttribute("value", texte);
+    annonceur.hidden = false;
+    clearTimeout(minuterie);
+    minuterie = setTimeout(() => (annonceur.hidden = true), 3500);
+  }
+  // Traduction directe de la page (le panneau de Firefox s'ancre à un bouton
+  // de la barre d'adresse que l'on n'affiche pas) ; un second appui rétablit
+  // la page d'origine.
+  function traduire() {
+    let acteur;
+    try {
+      acteur = gBrowser.selectedBrowser.browsingContext.currentWindowGlobal.getActor("Translations");
+    } catch (e) {
+      annonce(t("Traduction indisponible sur cette page"));
+      return;
+    }
+    const etat = acteur.languageState;
+    if (etat.requestedLanguagePair) {
+      acteur.restorePage();
+      annonce(t("Page d’origine rétablie"));
+      return;
+    }
+    const langues = etat.detectedLanguages;
+    if (!langues?.docLangTag || !langues.isDocLangTagSupported) {
+      annonce(t("Langue de la page non reconnue ou non prise en charge"));
+    } else if (langues.docLangTag == langues.userLangTag) {
+      annonce(t("La page est déjà en %s").replace("%s", langues.userLangTag));
+    } else {
+      annonce(t("Traduction") + " " + langues.docLangTag + " → " + langues.userLangTag + "…");
+      Promise.resolve(
+        acteur.translate({ sourceLanguage: langues.docLangTag, targetLanguage: langues.userLangTag }, false)
+      ).catch(() => annonce(t("La traduction a échoué")));
+    }
+  }
+  const B = "chrome://browser/skin/";
+  const G = "chrome://global/skin/icons/";
+  // identifiant : [libellé, icône, action]
+  const ACTIONS = {
+    avancer: [t("Avancer"), B + "forward.svg", commande("Browser:Forward")],
+    accueil: [t("Accueil"), B + "home.svg", () => BrowserCommands.home()],
+    fermer: [t("Fermer l’onglet"), G + "close.svg", commande("cmd_close")],
+    marquer: [t("Marquer cette page"), B + "bookmark-hollow.svg", commande("Browser:AddBookmarkAs")],
+    chercher: [t("Rechercher dans la page"), G + "search-glass.svg", commande("cmd_find")],
+    lecture: [t("Mode lecture"), B + "reader-mode.svg", commande("View:ReaderView")],
+    ordinateur: [
+      t("Version ordinateur / mobile"),
+      B + "device-desktop.svg",
+      () => {
+        // la version mobile est rétablie à chaque lancement par le lanceur
+        if (Services.prefs.prefHasUserValue(UA)) {
+          window._sfUA = Services.prefs.getStringPref(UA);
+          Services.prefs.clearUserPref(UA);
+        } else if (window._sfUA) {
+          Services.prefs.setStringPref(UA, window._sfUA);
+        }
+        BrowserCommands.reloadSkipCache();
+      },
+    ],
+    zoomMoins: [t("Zoom arrière"), G + "minus.svg", commande("cmd_fullZoomReduce")],
+    zoomPlus: [t("Zoom avant"), G + "plus.svg", commande("cmd_fullZoomEnlarge")],
+    historique: [t("Historique"), B + "history.svg", () => FirefoxViewHandler.openTab("history")],
+    telechargements: [t("Téléchargements"), B + "downloads/downloads.svg", () => switchToTabHavingURI("about:downloads", true)],
+    capture: [t("Capture de la page"), B + "screenshot.svg", commande("Browser:Screenshot")],
+    parametres: [t("Paramètres"), G + "settings.svg", () => openPreferences()],
+    traduire: [t("Traduire la page"), B + "translations.svg", traduire],
+    rouvrir: [t("Rouvrir l’onglet fermé"), G + "undo.svg", commande("History:UndoCloseTab")],
+    haut: [t("Haut de la page"), G + "arrow-up.svg", commande("cmd_scrollTop")],
+    bas: [t("Bas de la page"), G + "arrow-down.svg", commande("cmd_scrollBottom")],
+    actualiser: [t("Actualiser"), G + "reload.svg", commande("Browser:Reload")],
+    enregistrer: [t("Enregistrer la page"), B + "save.svg", commande("Browser:SavePage")],
+    imprimer: [t("Imprimer"), G + "print.svg", commande("cmd_print")],
+    pleinEcran: [t("Plein écran"), B + "fullscreen.svg", commande("View:FullScreen")],
+    prive: [t("Nouvelle fenêtre privée"), B + "privateBrowsing.svg", commande("Tools:PrivateBrowsing")],
+    extensions: [t("Extensions et thèmes"), "chrome://mozapps/skin/extensions/extension.svg", duMenu("appMenu-extensions-themes-button")],
+    motsDePasse: [t("Mots de passe"), B + "login.svg", duMenu("appMenu-passwords-button")],
+  };
+  // Éléments propres à la barre principale : boutons d'origine de Firefox
+  // identifiant : [libellé, icône, identifiant du bouton Firefox]
+  const NATIFS = {
+    retour: [t("Retour"), B + "back.svg", "back-button"],
+    adresse: [t("Champ d’adresse (toujours présent)"), G + "search-glass.svg", "urlbar-container"],
+    recharger: [t("Recharger / arrêter"), G + "reload.svg", "stop-reload-button"],
+    nouvelOnglet: [t("Nouvel onglet"), B + "new-tab.svg", "new-tab-button"],
+    onglets: [t("Liste des onglets"), B + "tab.svg", "alltabs-button"],
+  };
+  const DEFAUT1 = ["retour", "adresse", "recharger", "nouvelOnglet", "onglets"];
+  const catalogue = quelle => (quelle == 1 ? { ...NATIFS, ...ACTIONS } : ACTIONS);
+  const DEFAUT = [
+    "avancer", "accueil", "fermer", "marquer", "chercher", "lecture", "traduire", "ordinateur",
+    "zoomMoins", "zoomPlus", "historique", "telechargements", "capture", "parametres",
+  ];
+
+  function choisis(quelle = 2) {
+    let liste = null;
+    try {
+      liste = JSON.parse(Services.prefs.getStringPref(PREFS[quelle], ""));
+    } catch (e) {}
+    if (!Array.isArray(liste)) {
+      liste = (quelle == 1 ? DEFAUT1 : DEFAUT).slice();
+    }
+    liste = liste.filter(id => id in catalogue(quelle));
+    if (quelle == 1 && !liste.includes("adresse")) {
+      liste.push("adresse");
+    }
+    return liste;
+  }
+  function enregistrer(quelle, liste) {
+    Services.prefs.setStringPref(PREFS[quelle], JSON.stringify(liste));
+    if (quelle == 1) {
+      appliquerBarre1();
+    } else {
+      // toutes les fenêtres suivent
+      for (const f of Services.wm.getEnumerator("navigator:browser")) {
+        f.sailfishBarre2Reconstruire?.();
+      }
+    }
+  }
+
+  // --- barre principale ---------------------------------------------------
+  // Nos actions y deviennent de vrais boutons de barre d'outils de Firefox.
+  window.sailfishAction = id => {
+    try {
+      ACTIONS[id][2]();
+    } catch (e) {
+      console.error("sailfish.js", id, e);
+    }
+  };
+  const widget = id => (id in NATIFS ? NATIFS[id][2] : "sailfish-w-" + id);
+  for (const [id, [nom, icone]] of Object.entries(ACTIONS)) {
+    try {
+      if (CustomizableUI.getWidget("sailfish-w-" + id)?.provider != CustomizableUI.PROVIDER_API) {
+        CustomizableUI.createWidget({
+          id: "sailfish-w-" + id,
+          type: "button",
+          label: nom,
+          tooltiptext: nom,
+          removable: true,
+          defaultArea: null,
+          onCreated(noeud) {
+            noeud.setAttribute("image", icone);
+            noeud.classList.add("sailfish-w");
+          },
+          onCommand(evenement) {
+            evenement.target.ownerGlobal.sailfishAction?.(id);
+          },
+        });
+      }
+    } catch (e) {
+      console.error("sailfish.js", "bouton", id, e);
+    }
+  }
+  function appliquerBarre1() {
+    const voulus = choisis(1).map(widget);
+    for (const w of CustomizableUI.getWidgetIdsInArea("nav-bar")) {
+      if (!voulus.includes(w) && CustomizableUI.isWidgetRemovable(w)) {
+        CustomizableUI.removeWidgetFromArea(w);
+      }
+    }
+    voulus.forEach((w, rang) => {
+      try {
+        CustomizableUI.addWidgetToArea(w, "nav-bar", rang);
+      } catch (e) {
+        console.error("sailfish.js", "placement", w, e);
+      }
+    });
+  }
+  // Le lanceur remet la disposition par défaut à chaque démarrage : on
+  // réapplique le choix de l'utilisateur s'il en a fait un.
+  if (Services.prefs.prefHasUserValue(PREFS[1])) {
+    try {
+      appliquerBarre1();
+    } catch (e) {
+      console.error("sailfish.js", e);
+    }
+  }
+
+  function xul(nom, attributs, parent) {
+    const e = document.createXULElement(nom);
+    for (const [cle, valeur] of Object.entries(attributs || {})) {
+      e.setAttribute(cle, valeur);
+    }
+    parent?.appendChild(e);
+    return e;
+  }
+
+  // --- la barre -----------------------------------------------------------
+  const barre2 = xul("hbox", { id: "sailfish-barre2", align: "center" });
+  barre2.hidden = true;
+  barre.before(barre2);
+
+  function reconstruire() {
+    barre2.replaceChildren();
+    for (const id of choisis()) {
+      const [nom, icone, action] = ACTIONS[id];
+      const b = xul("toolbarbutton", { class: "sailfish-barre2-bouton", image: icone, tooltiptext: nom, "aria-label": nom }, barre2);
+      b.addEventListener("command", () => {
+        try {
+          action();
+        } catch (e) {
+          console.error("sailfish.js", nom, e);
+        }
+      });
+    }
+    if (!barre2.childElementCount) {
+      xul("label", { id: "sailfish-barre2-vide", value: t("Appui long pour choisir des boutons") }, barre2);
+    }
+  }
+  window.sailfishBarre2Reconstruire = reconstruire;
+  reconstruire();
+
+  const montrer = oui => {
+    barre2.hidden = !oui;
+    if (oui) {
+      barre2.scrollLeft = 0;
+    }
+  };
+  window.sailfishBarre2 = montrer;
+
+  // --- gestes -------------------------------------------------------------
+  // Défilement au doigt d'une boîte ; « glisse » empêche le clic qui suit.
+  let glisse = false;
+  const point = e => e.touches?.[0] || e.changedTouches?.[0] || e;
+  function gestes(zone, defilable, horizontal, surBalayage) {
+    let depart = null;
+    zone.addEventListener(
+      "touchstart",
+      e => {
+        const p = point(e);
+        depart = { x: p.screenX, y: p.screenY, pos: horizontal ? defilable?.scrollLeft : defilable?.scrollTop };
+        glisse = false;
+      },
+      { passive: true, capture: true }
+    );
+    zone.addEventListener(
+      "touchmove",
+      e => {
+        if (!depart) {
+          return;
+        }
+        const p = point(e);
+        const dx = p.screenX - depart.x;
+        const dy = p.screenY - depart.y;
+        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+          glisse = true;
+        }
+        if (defilable && horizontal && Math.abs(dx) > Math.abs(dy)) {
+          defilable.scrollLeft = depart.pos - dx;
+        } else if (defilable && !horizontal && Math.abs(dy) > Math.abs(dx)) {
+          defilable.scrollTop = depart.pos - dy;
+        }
+      },
+      { passive: true, capture: true }
+    );
+    zone.addEventListener(
+      "touchend",
+      e => {
+        if (!depart) {
+          return;
+        }
+        const p = point(e);
+        const dx = p.screenX - depart.x;
+        const dy = p.screenY - depart.y;
+        depart = null;
+        surBalayage?.(dx, dy);
+      },
+      { passive: true, capture: true }
+    );
+    // un glissement ne doit pas déclencher le bouton situé sous le doigt
+    for (const type of ["click", "command"]) {
+      zone.addEventListener(
+        type,
+        e => {
+          if (glisse) {
+            if (type == "click") {
+              setTimeout(() => (glisse = false), 0);
+            }
+            e.stopPropagation();
+            e.preventDefault();
+          }
+        },
+        true
+      );
+    }
+  }
+  const balayageVertical = (dx, dy) => {
+    if (Math.abs(dy) > 24 && Math.abs(dy) > 1.5 * Math.abs(dx)) {
+      montrer(dy < 0);
+    }
+  };
+  gestes(barre, null, true, balayageVertical);
+  gestes(barre2, barre2, true, balayageVertical);
+
+  // --- choix des boutons --------------------------------------------------
+  let panneau = null;
+  let liste = null;
+  let quelle = 2; // barre en cours de réglage
+  let onglets = {};
+  function remplir() {
+    const cat = catalogue(quelle);
+    const pris = choisis(quelle);
+    const position = liste.scrollTop;
+    for (const [n, b] of Object.entries(onglets)) {
+      n == quelle ? b.setAttribute("actif", "true") : b.removeAttribute("actif");
+    }
+    liste.replaceChildren();
+    const deplacer = (rang, vers) => {
+      const c = choisis(quelle);
+      c.splice(vers, 0, c.splice(rang, 1)[0]);
+      enregistrer(quelle, c);
+      remplir();
+    };
+    const fleche = (l, signe, visible, action) => {
+      const f = xul("toolbarbutton", { class: "sailfish-perso-fleche", label: signe }, l);
+      if (visible) {
+        f.addEventListener("command", action);
+      } else {
+        f.setAttribute("inactif", "true");
+      }
+    };
+    const ligne = (id, rang) => {
+      const [nom, icone] = cat[id];
+      const present = rang >= 0;
+      const l = xul("hbox", { class: "sailfish-perso-ligne", align: "center" }, liste);
+      if (present) {
+        l.setAttribute("present", "true");
+      }
+      const principal = xul("toolbarbutton", { class: "sailfish-perso-nom", image: icone, label: nom, crop: "end", flex: "1" }, l);
+      if (id != "adresse") {
+        principal.addEventListener("command", () => {
+          const c = choisis(quelle);
+          present ? c.splice(rang, 1) : c.push(id);
+          enregistrer(quelle, c);
+          remplir();
+        });
+      }
+      if (present) {
+        fleche(l, "↑", rang > 0, () => deplacer(rang, rang - 1));
+        fleche(l, "↓", rang < pris.length - 1, () => deplacer(rang, rang + 1));
+      }
+    };
+    xul("label", { class: "sailfish-perso-section", value: t("Dans la barre · toucher le nom pour retirer, ↑ ↓ pour l’ordre") }, liste);
+    pris.forEach((id, rang) => ligne(id, rang));
+    xul("label", { class: "sailfish-perso-section", value: t("Disponibles · toucher pour ajouter") }, liste);
+    Object.keys(cat).filter(id => !pris.includes(id)).forEach(id => ligne(id, -1));
+    liste.scrollTop = position;
+  }
+  function personnaliser(laquelle) {
+    if (!panneau) {
+      panneau = xul("panel", { id: "sailfish-perso-panel", class: "panel-no-padding", type: "arrow", orient: "vertical", level: "top" });
+      const boite = xul("vbox", { id: "sailfish-perso-boite" }, panneau);
+      const entete = xul("hbox", { class: "sailfish-entete", align: "center" }, boite);
+      xul("label", { class: "sailfish-titre", value: t("Boutons des barres"), flex: "1" }, entete);
+      const defaut = xul("toolbarbutton", { class: "sailfish-perso-defaut", label: t("Par défaut") }, entete);
+      defaut.addEventListener("command", () => {
+        enregistrer(quelle, (quelle == 1 ? DEFAUT1 : DEFAUT).slice());
+        Services.prefs.clearUserPref(PREFS[quelle]);
+        remplir();
+      });
+      const fermer = xul("toolbarbutton", { class: "sailfish-fermer", label: "✕", tooltiptext: t("Fermer") }, entete);
+      fermer.addEventListener("command", () => panneau.hidePopup());
+      const choix = xul("hbox", { id: "sailfish-perso-onglets" }, boite);
+      for (const [n, nom] of [[1, t("Barre principale")], [2, t("Barre supplémentaire")]]) {
+        onglets[n] = xul("toolbarbutton", { class: "sailfish-perso-onglet", label: nom, flex: "1" }, choix);
+        onglets[n].addEventListener("command", () => {
+          quelle = n;
+          liste.scrollTop = 0;
+          remplir();
+        });
+      }
+      liste = xul("vbox", { id: "sailfish-perso-liste" }, boite);
+      gestes(liste, liste, false, null);
+      document.getElementById("mainPopupSet").appendChild(panneau);
+    }
+    if (laquelle) {
+      quelle = laquelle;
+    }
+    remplir();
+    montrer(true);
+    const hauteur = 45 + 44 + 396;
+    panneau.openPopupAtScreen(window.mozInnerScreenX, Math.max(window.mozInnerScreenY, barre2.screenY - hauteur), false);
+  }
+  window.sailfishPersonnaliser = personnaliser;
+
+  // L'appui long sur les barres ouvrait le menu de bureau « Personnaliser la
+  // barre d'outils » ; on le remplace (sauf dans le champ d'adresse, qui garde
+  // son menu copier/coller).
+  document.getElementById("navigator-toolbox").addEventListener(
+    "contextmenu",
+    e => {
+      if (e.target.closest?.("#urlbar")) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      // la barre touchée est celle que l'on règle
+      personnaliser(barre2.contains(e.target) ? 2 : 1);
+    },
+    true
+  );
+})();

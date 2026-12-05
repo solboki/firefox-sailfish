@@ -1,0 +1,957 @@
+#!/usr/bin/env python3
+"""Relais Wayland entre une application récente et Lipstick (Sailfish OS).
+
+Lipstick n'expose que wl_compositor v3 ; GTK/Firefox exigent la v4
+(wl_surface.damage_buffer). Ce relais annonce la v4 au client, lie la v3
+côté Lipstick et traduit damage_buffer en damage sur toute la surface.
+Tout le reste (y compris les descripteurs de fichiers) passe tel quel.
+
+Usage : wl-relais.py <socket-d-écoute> [socket-lipstick]
+"""
+import array
+import os
+import socket
+import struct
+import sys
+import threading
+
+VERBEUX = bool(os.environ.get("WL_RELAIS_DEBUG"))
+APLATIR = not os.environ.get("WL_RELAIS_SANS_APLAT")
+VERSION_REELLE = 3
+VERSION_ANNONCEE = 4
+TOUT = 0x7FFFFFFF
+TAILLE_FDS = socket.CMSG_SPACE(4 * 64)
+
+
+import time
+
+DEBUT = time.monotonic()
+
+
+def journal(*a):
+    if VERBEUX:
+        print("[wl-relais %6.2f]" % (time.monotonic() - DEBUT), *a, file=sys.stderr, flush=True)
+
+
+def recevoir(sock):
+    donnees, anc, _, _ = sock.recvmsg(65536, TAILLE_FDS)
+    fds = []
+    for niveau, typ, contenu in anc:
+        if niveau == socket.SOL_SOCKET and typ == socket.SCM_RIGHTS:
+            a = array.array("i")
+            a.frombytes(contenu[: len(contenu) - (len(contenu) % a.itemsize)])
+            fds.extend(a)
+    return donnees, fds
+
+
+def envoyer(sock, donnees, fds):
+    if not donnees:
+        return
+    vue = memoryview(donnees)
+    if fds:
+        anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", fds))]
+        n = sock.sendmsg([vue], anc)
+        for fd in fds:
+            os.close(fd)
+        vue = vue[n:]
+    if len(vue):
+        sock.sendall(vue)
+
+
+PONT = None  # PontMaliit, si le clavier Sailfish est joignable
+FAUX_NOM = 0x7F000001  # « name » du global zwp_text_input_manager_v3 simulé
+
+# Qt::Key -> code evdev, pour les touches spéciales envoyées par le clavier
+TOUCHES = {
+    0x01000000: 1,  # Échap
+    0x01000001: 15,  # Tab
+    0x01000003: 14,  # Retour arrière
+    0x01000004: 28,  # Entrée
+    0x01000005: 28,
+    0x01000007: 111,  # Suppr
+    0x01000010: 102,  # Début
+    0x01000011: 107,  # Fin
+    0x01000012: 105,  # Gauche
+    0x01000013: 103,  # Haut
+    0x01000014: 106,  # Droite
+    0x01000015: 108,  # Bas
+}
+
+
+def chaine(texte):
+    b = texte.encode() + b"\0"
+    return struct.pack("<I", len(b)) + b.ljust((len(b) + 3) & ~3, b"\0")
+
+
+def message(oid, op, corps=b""):
+    return struct.pack("<IHH", oid, op, 8 + len(corps)) + corps
+
+
+class SaisieTexte:
+    """Un objet zwp_text_input_v3 simulé par le relais et relié à Maliit."""
+
+    def __init__(self, session, oid):
+        self.session = session
+        self.oid = oid
+        self.serie = 0
+        self.actif = False
+        self.attente = {}
+        self.texte = b""
+        self.curseur = self.ancre = 0  # en octets UTF-8
+        self.but = 0
+
+    def infos(self):
+        avant = self.texte[: self.curseur].decode(errors="ignore")
+        ancre = self.texte[: self.ancre].decode(errors="ignore")
+        # zwp_text_input_v3.content_purpose -> type de contenu Maliit
+        type_maliit = {2: 1, 3: 1, 9: 1, 4: 2, 6: 3, 5: 4}.get(self.but, 0)
+        return {
+            "focus": True,
+            "type": type_maliit,
+            "texte": self.texte.decode(errors="ignore"),
+            "curseur": len(avant),
+            "ancre": len(ancre),
+            "cache": self.but in (8, 9),
+            "majuscules": self.but in (0, 7),
+        }
+
+    # requêtes du client (verrou de session tenu) ; renvoie les octets à
+    # transmettre à Lipstick, toujours vides : l'objet n'existe pas là-bas.
+    def requete(self, op, msg, apres):
+        if op == 0:  # destroy
+            self.session.saisies.pop(self.oid, None)
+            apres.append(lambda: self.session.vers_client(message(1, 1, struct.pack("<I", self.oid))))
+            apres.append(lambda: PONT.cacher(self))
+        elif op == 1:  # enable
+            self.attente = {"actif": True}
+            self.texte, self.curseur, self.ancre, self.but = b"", 0, 0, 0
+        elif op == 2:  # disable
+            self.attente["actif"] = False
+        elif op == 3:  # set_surrounding_text
+            lg = struct.unpack_from("<I", msg, 8)[0]
+            self.texte = bytes(msg[12 : 12 + max(lg - 1, 0)])
+            self.curseur, self.ancre = struct.unpack_from("<ii", msg, 12 + ((lg + 3) & ~3))
+        elif op == 5:  # set_content_type(hint, purpose)
+            self.but = struct.unpack_from("<II", msg, 8)[1]
+        elif op == 7:  # commit
+            self.serie += 1
+            if "actif" in self.attente:
+                self.actif = self.attente["actif"]
+                journal("saisie", "activée" if self.actif else "désactivée", "but", self.but)
+                if self.actif:
+                    infos = self.infos()
+                    apres.append(lambda: PONT.montrer(self, infos))
+                else:
+                    apres.append(lambda: PONT.cacher(self))
+            elif self.actif:
+                infos = self.infos()
+                apres.append(lambda: PONT.informer(infos))
+            self.attente = {}
+        return b""
+
+    # --- appels venant de Maliit (fil GLib) ---------------------------
+    def _fin(self):
+        return message(self.oid, 5, struct.pack("<I", self.serie))
+
+    def texte_valide(self, texte, debut, longueur):
+        m = b""
+        if longueur > 0:
+            avant = self.texte[: self.curseur].decode(errors="ignore")
+            apres_c = self.texte[self.curseur :].decode(errors="ignore")
+            n_avant = max(-debut, 0)
+            n_apres = max(longueur - n_avant, 0)
+            o_avant = len(avant[len(avant) - n_avant :].encode()) if n_avant else 0
+            o_apres = len(apres_c[:n_apres].encode())
+            m += message(self.oid, 4, struct.pack("<II", o_avant, o_apres))
+        m += message(self.oid, 3, chaine(texte)) + self._fin()
+        self.session.vers_client(m)
+
+    def preedition(self, texte, debut, longueur):
+        n = len(texte.encode())
+        self.session.vers_client(message(self.oid, 2, chaine(texte) + struct.pack("<ii", n, n)) + self._fin())
+
+    def touche(self, type_qt, touche, modificateurs, texte):
+        code = TOUCHES.get(touche)
+        if code is not None:
+            self.session.injecter_touche(code, type_qt == 6)
+        elif type_qt == 6 and texte:
+            self.texte_valide(texte, 0, 0)
+
+    def zone_clavier(self, x, y, l, h):
+        pass  # Lipstick redimensionne lui-même la fenêtre quand le clavier s'ouvre
+
+    def clavier_ferme(self):
+        pass
+
+
+class Session:
+    def __init__(self, client, serveur):
+        self.client = client
+        self.serveur = serveur
+        self.verrou = threading.Lock()
+        self.registres = set()
+        self.compositeurs = set()
+        self.surfaces = set()
+        self.sous_compositeurs = set()
+        self.sous_surfaces = {}  # id wl_subsurface -> id wl_surface
+        self.parents = {}  # wl_surface enfant -> [parent, x, y]
+        self.regions = {}  # id wl_region -> non vide ?
+        self.entree_vide = set()  # surfaces dont la région d'entrée est vide
+        self.sieges = set()
+        self.xdg_bases = set()
+        self.xdg_surfaces = set()
+        self.xdg_fenetres = set()
+        self.surface_de_xdg = {}
+        self.surfaces_fenetres = []
+        self.verrou_client = threading.Lock()
+        self.derniere_serie = 1000
+        self.dernier_temps = 0
+        self.tactiles = set()
+        self.tactiles_reels = set()  # canaux sur lesquels Lipstick émet
+        self.pointeurs = {}  # id wl_pointer -> (dx, dy)
+        self.decalages = {}  # (wl_touch, id du doigt) -> (dx, dy)
+        self.claviers = set()
+        self.claviers_reels = set()
+        self.focus_clavier = None
+        self.surface_de_fenetre = {}  # xdg_toplevel -> wl_surface
+        self.xdg_de_fenetre = {}  # xdg_toplevel -> xdg_surface
+        self.conf_reelle = {}  # xdg_toplevel -> (largeur, hauteur, états) voulus par Lipstick
+        self.fantomes = set()  # ids connus du client seul (rappel factice côté Lipstick)
+        self.gestionnaires_saisie = set()
+        self.saisies = {}  # id zwp_text_input_v3 -> SaisieTexte
+        # Fenêtres surgissantes (menus, panneaux) : Lipstick ne leur transmet
+        # pas les appuis ; on les lui présente comme de simples sous-surfaces
+        # et on joue nous-mêmes le rôle de xdg_popup auprès du client.
+        self.compte = {}
+        # Firefox dessine dans une sous-surface de sa fenêtre ; Lipstick ne
+        # montre que la surface principale dans les vignettes d'applications.
+        # On « aplatit » : le contenu de cette sous-surface est envoyé sur la
+        # surface de la fenêtre, et ce que GTK y dessinait est écarté.
+        self.aplaties = {}  # surface de contenu -> surface de la fenêtre
+        self.parents_aplatis = {}  # surface de la fenêtre -> surface de contenu
+        self.tampons_ecartes = {}  # fenêtre -> tampon de GTK attaché, à rendre au commit
+        self.ss_aplaties = set()  # wl_subsurface connus du client seul
+        self.viewporters = set()
+        self.positionneurs = {}  # id xdg_positioner -> réglages
+        self.popups = {}  # id xdg_popup (wl_subsurface pour Lipstick) -> description
+        self.xdg_popups = {}  # id xdg_surface (connu du client seul) -> id xdg_popup
+        self.xs_detruits = set()  # xdg_surface détruits côté Lipstick à l'insu du client
+        self.geometries = {}  # id xdg_surface -> (x, y) de la géométrie de fenêtre
+
+    def vers_client(self, donnees):
+        try:
+            with self.verrou_client:
+                self.client.sendall(donnees)
+        except OSError:
+            pass
+
+    def _fantome(self, nouvel_id):
+        """Le client crée un objet que Lipstick ne connaît pas : on occupe
+        l'identifiant côté Lipstick par un wl_display.sync, dont on avale la
+        réponse, pour garder des identifiants contigus."""
+        self.fantomes.add(nouvel_id)
+        return message(1, 0, struct.pack("<I", nouvel_id))
+
+    def injecter_touche(self, code, appuyee):
+        import time
+
+        with self.verrou:
+            claviers = list(self.claviers)
+            self.derniere_serie += 1
+            serie = self.derniere_serie
+        t = int(time.monotonic() * 1000) & 0xFFFFFFFF
+        self.vers_client(
+            b"".join(message(c, 3, struct.pack("<IIII", serie, t, code, 1 if appuyee else 0)) for c in claviers)
+        )
+
+    # --- fenêtres surgissantes ------------------------------------------
+    def origine(self, surface):
+        """Position d'une surface dans le repère de sa fenêtre principale."""
+        x = y = 0
+        vu = 0
+        while surface in self.parents and vu < 16:
+            surface, dx, dy = self.parents[surface]
+            x += dx
+            y += dy
+            vu += 1
+        return x, y
+
+    def _placer(self, p, pos):
+        """Calcule la position du popup (repère : géométrie du parent)."""
+        l, h = pos.get("taille", (p.get("l", 1), p.get("h", 1)))
+        ax, ay, al, ah = pos.get("rect", (0, 0, 0, 0))
+        ancre, gravite = pos.get("ancre", 0), pos.get("gravite", 0)
+        dx, dy = pos.get("decalage", (0, 0))
+        gauche, droite, haut, bas = (3, 5, 6), (4, 7, 8), (1, 5, 7), (2, 6, 8)
+
+        def en_x(ancre, gravite, dx):
+            x = ax if ancre in gauche else ax + al if ancre in droite else ax + al // 2
+            return x + dx - (l if gravite in gauche else 0 if gravite in droite else l // 2)
+
+        def en_y(ancre, gravite, dy):
+            y = ay if ancre in haut else ay + ah if ancre in bas else ay + ah // 2
+            return y + dy - (h if gravite in haut else 0 if gravite in bas else h // 2)
+
+        x, y = en_x(ancre, gravite, dx), en_y(ancre, gravite, dy)
+        # garder le popup dans la fenêtre principale
+        fl, fh = 1032, 2186
+        for conf in self.conf_reelle.values():
+            if conf[0] > 0 and conf[1] > 0:
+                fl, fh = conf[0], conf[1]
+        ox, oy = self.origine(p["parent"])
+        gx, gy = self.geometries.get(p["parent_xs"], (0, 0))
+        ox, oy = ox + gx, oy + gy
+        # retournement autour de l'ancre si le popup dépasse (flip_x = 4, flip_y = 8)
+        ajust = pos.get("ajustement", 0)
+        miroir = {1: 2, 2: 1, 5: 6, 6: 5, 7: 8, 8: 7}
+        if ajust & 8 and not 0 <= oy + y <= fh - h:
+            y2 = en_y(miroir.get(ancre, ancre), miroir.get(gravite, gravite), -dy)
+            if 0 <= oy + y2 <= fh - h:
+                y = y2
+        miroir = {3: 4, 4: 3, 5: 7, 7: 5, 6: 8, 8: 6}
+        if ajust & 4 and not 0 <= ox + x <= fl - l:
+            x2 = en_x(miroir.get(ancre, ancre), miroir.get(gravite, gravite), -dx)
+            if 0 <= ox + x2 <= fl - l:
+                x = x2
+        l, h = min(l, fl), min(h, fh)
+        x = max(0, min(ox + x, fl - l)) - ox
+        y = max(0, min(oy + y, fh - h)) - oy
+        p.update(x=x, y=y, l=l, h=h)
+        journal("popup placé en", ox + x, oy + y, "taille", l, h)
+
+    def _position_sous_surface(self, pid):
+        p = self.popups[pid]
+        gx, gy = self.geometries.get(p["xs"], (0, 0))
+        px, py = self.geometries.get(p["parent_xs"], (0, 0))
+        sx, sy = px + p["x"] - gx, py + p["y"] - gy
+        self.parents[p["surface"]] = [p["parent"], sx, sy]
+        return message(pid, 1, struct.pack("<ii", sx, sy)) + message(p["parent"], 6)
+
+    def _configurer_popup(self, pid, apres, avant=b""):
+        p = self.popups[pid]
+        self.derniere_serie += 1
+        conf = (
+            avant
+            + message(pid, 0, struct.pack("<iiii", p["x"], p["y"], p["l"], p["h"]))
+            + message(p["xs"], 0, struct.pack("<I", self.derniere_serie))
+        )
+        apres.append(lambda: self.vers_client(conf))
+
+    def _creer_popup(self, xs, msg, apres):
+        pid, parent_xs, pos_id = struct.unpack_from("<III", msg, 8)
+        surface = self.surface_de_xdg.get(xs)
+        parent = self.surface_de_xdg.get(parent_xs)
+        sc = next(iter(self.sous_compositeurs), None)
+        if not (surface and parent and sc):
+            journal("popup laissé à Lipstick (parent inconnu)")
+            return None
+        self.xdg_surfaces.discard(xs)
+        self.xs_detruits.add(xs)
+        p = self.popups[pid] = {"xs": xs, "surface": surface, "parent": parent, "parent_xs": parent_xs}
+        self.xdg_popups[xs] = pid
+        self._placer(p, self.positionneurs.get(pos_id, {}))
+        self._configurer_popup(pid, apres)
+        return (
+            message(xs, 0)  # xdg_surface.destroy : Lipstick ne verra qu'une sous-surface
+            + message(sc, 1, struct.pack("<III", pid, surface, parent))
+            + message(pid, 5)  # set_desync
+            + self._position_sous_surface(pid)
+        )
+
+    def _requete_popup(self, pid, op, msg, apres):
+        p = self.popups[pid]
+        if op == 0:  # destroy (même code que wl_subsurface.destroy)
+            del self.popups[pid]
+            self.parents.pop(p["surface"], None)
+            journal("popup fermé")
+            return bytes(msg) + message(p["parent"], 6)
+        if op == 2:  # reposition(positioner, token)
+            pos_id, jeton = struct.unpack_from("<II", msg, 8)
+            self._placer(p, self.positionneurs.get(pos_id, {}))
+            self._configurer_popup(pid, apres, message(pid, 2, struct.pack("<I", jeton)))
+            return self._position_sous_surface(pid)
+        return b""  # grab
+
+    def _requete_xdg_popup(self, xs, op, msg, apres):
+        pid = self.xdg_popups[xs]
+        if op == 0:  # destroy
+            del self.xdg_popups[xs]
+            self.surface_de_xdg.pop(xs, None)
+            self.geometries.pop(xs, None)
+            apres.append(lambda: self.vers_client(message(1, 1, struct.pack("<I", xs))))
+        elif op == 3 and pid in self.popups and self.popups[pid]["xs"] == xs:
+            return self._position_sous_surface(pid)
+        return b""
+
+    def requete(self, msg):
+        oid, op, taille = struct.unpack_from("<IHH", msg, 0)
+        apres = []
+        resultat = None
+        with self.verrou:
+            if op == 3 and (oid in self.xdg_surfaces or oid in self.xdg_popups):
+                self.geometries[oid] = struct.unpack_from("<ii", msg, 8)
+            if oid in self.aplaties:
+                if op == 0:
+                    self.parents_aplatis.pop(self.aplaties.pop(oid), None)
+                elif op == 1 and struct.unpack_from("<I", msg, 8)[0] == 0:
+                    resultat = b""  # ne pas retirer le contenu de la fenêtre
+                elif op in (1, 2, 3, 4, 6, 7, 8, 9):
+                    oid = self.aplaties[oid]
+                    struct.pack_into("<I", msg, 0, oid)
+            elif oid in self.parents_aplatis and op in (1, 2, 4, 7, 8, 9):
+                # dessin de GTK sur la fenêtre : écarté. Le tampon n'est rendu
+                # qu'au commit, comme le ferait un compositeur : rendu avant,
+                # GTK le détruit alors qu'il s'en sert encore et Firefox plante
+                # (assertion cairo) au retour de la fenêtre au premier plan.
+                if op == 1:
+                    self.tampons_ecartes[oid] = struct.unpack_from("<I", msg, 8)[0]
+                resultat = b""
+            elif oid in self.parents_aplatis and op == 6:
+                tampon = self.tampons_ecartes.pop(oid, 0)
+                if tampon:
+                    apres.append(lambda: self.vers_client(message(tampon, 0)))
+            if resultat is not None:
+                pass
+            elif oid in self.ss_aplaties:
+                if op == 0:
+                    self.ss_aplaties.discard(oid)
+                    apres.append(lambda: self.vers_client(message(1, 1, struct.pack("<I", oid))))
+                resultat = b""
+            elif (
+                oid in self.sous_compositeurs
+                and op == 1
+                and APLATIR
+                and struct.unpack_from("<I", msg, 16)[0] in self.surfaces_fenetres
+                and struct.unpack_from("<I", msg, 16)[0] not in self.parents_aplatis
+            ):
+                sid, enfant, parent = struct.unpack_from("<III", msg, 8)
+                journal("sous-surface", enfant, "aplatie sur la fenêtre", parent)
+                self.aplaties[enfant] = parent
+                self.parents_aplatis[parent] = enfant
+                self.ss_aplaties.add(sid)
+                self.parents[enfant] = [parent, 0, 0]
+                resultat = self._fantome(sid)
+            elif oid in self.viewporters and op == 1:  # get_viewport(new_id, surface)
+                surface = struct.unpack_from("<I", msg, 12)[0]
+                journal("viewport pour la surface", surface)
+                if surface in self.aplaties:
+                    struct.pack_into("<I", msg, 12, self.aplaties[surface])
+            elif oid in self.popups:
+                resultat = self._requete_popup(oid, op, msg, apres)
+            elif oid in self.xdg_popups:
+                resultat = self._requete_xdg_popup(oid, op, msg, apres)
+            elif oid in self.xdg_surfaces and op == 2:  # get_popup
+                resultat = self._creer_popup(oid, msg, apres)
+            elif oid in self.xdg_bases and op == 1:  # create_positioner
+                self.positionneurs[struct.unpack_from("<I", msg, 8)[0]] = {}
+            elif oid in self.positionneurs:
+                pos = self.positionneurs[oid]
+                if op == 0:
+                    del self.positionneurs[oid]
+                elif op == 1:
+                    pos["taille"] = struct.unpack_from("<ii", msg, 8)
+                elif op == 2:
+                    pos["rect"] = struct.unpack_from("<iiii", msg, 8)
+                elif op == 3:
+                    pos["ancre"] = struct.unpack_from("<I", msg, 8)[0]
+                elif op == 4:
+                    pos["gravite"] = struct.unpack_from("<I", msg, 8)[0]
+                elif op == 5:
+                    pos["ajustement"] = struct.unpack_from("<I", msg, 8)[0]
+                elif op == 6:
+                    pos["decalage"] = struct.unpack_from("<ii", msg, 8)
+            elif oid in self.saisies:
+                resultat = self.saisies[oid].requete(op, msg, apres)
+            elif oid in self.gestionnaires_saisie:
+                if op == 0:  # destroy
+                    self.gestionnaires_saisie.discard(oid)
+                    apres.append(lambda: self.vers_client(message(1, 1, struct.pack("<I", oid))))
+                    resultat = b""
+                else:  # get_text_input(new_id, seat)
+                    nid = struct.unpack_from("<I", msg, 8)[0]
+                    saisie = self.saisies[nid] = SaisieTexte(self, nid)
+                    journal("objet de saisie créé", nid, "focus", self.focus_clavier)
+                    if self.focus_clavier:
+                        focus = self.focus_clavier
+                        apres.append(lambda: self.vers_client(message(nid, 0, struct.pack("<I", focus))))
+                    resultat = self._fantome(nid)
+            elif oid in self.registres and op == 0 and struct.unpack_from("<I", msg, 8)[0] == FAUX_NOM:
+                nid = struct.unpack_from("<I", msg, taille - 4)[0]
+                journal("bind zwp_text_input_manager_v3 (simulé)")
+                self.gestionnaires_saisie.add(nid)
+                resultat = self._fantome(nid)
+            elif oid in self.xdg_surfaces and op == 1:  # get_toplevel
+                self.xdg_de_fenetre[struct.unpack_from("<I", msg, 8)[0]] = oid
+            elif oid in self.sieges and op == 1:  # get_keyboard
+                kid = struct.unpack_from("<I", msg, 8)[0]
+                self.claviers.add(kid)
+                if self.focus_clavier and not self.claviers_reels:
+                    self.derniere_serie += 1
+                    entree = message(kid, 1, struct.pack("<III", self.derniere_serie, self.focus_clavier, 0))
+                    apres.append(lambda: self.vers_client(entree))
+        for f in apres:
+            f()
+        if resultat is not None:
+            return resultat
+        return self._requete_base(msg)
+
+    def evenement(self, msg):
+        oid, op, taille = struct.unpack_from("<IHH", msg, 0)
+        apres = []
+        resultat = None
+        with self.verrou:
+            if oid in self.fantomes and oid != 1:
+                resultat = b""  # wl_callback.done du rappel factice
+            elif oid == 1 and op == 1:  # wl_display.delete_id
+                i = struct.unpack_from("<I", msg, 8)[0]
+                if i in self.fantomes:
+                    self.fantomes.discard(i)
+                    resultat = b""
+                elif i in self.xs_detruits:
+                    self.xs_detruits.discard(i)
+                    resultat = b""
+                else:
+                    self.claviers.discard(i)
+                    self.claviers_reels.discard(i)
+            elif oid in self.claviers:
+                if op == 0:
+                    journal("clavier : table de touches reçue, objet", oid)
+                if op in (1, 2):  # enter / leave (serial, surface, ...)
+                    serie, surface = struct.unpack_from("<II", msg, 8)
+                    self.derniere_serie = serie
+                    journal("clavier", "entre dans" if op == 1 else "quitte", "la surface", surface, "objet", oid)
+                if 1 <= op <= 4:
+                    # même défaut que pour le tactile : un seul wl_keyboard servi
+                    self.claviers_reels.add(oid)
+                    if len(self.claviers_reels) == 1:
+                        base = bytes(msg)
+                        for autre in self.claviers:
+                            if autre != oid:
+                                copie = bytearray(base)
+                                struct.pack_into("<I", copie, 0, autre)
+                                msg = msg + copie
+                if op == 1:
+                    self.focus_clavier = surface
+                    for s in self.saisies.values():
+                        msg = msg + message(s.oid, 0, struct.pack("<I", surface))
+                elif op == 2:
+                    self.focus_clavier = None
+                    for s in self.saisies.values():
+                        msg = msg + message(s.oid, 1, struct.pack("<I", surface))
+                    if PONT:
+                        apres.append(lambda: PONT.cacher())
+                resultat = msg
+        for f in apres:
+            f()
+        if resultat is not None:
+            return resultat
+        msg = self._evenement_base(msg)
+        if oid in self.xdg_fenetres and op == 0:
+            l, h, n = struct.unpack_from("<iiI", msg, 8)
+            with self.verrou:
+                self.conf_reelle[oid] = (l, h, bytes(msg[20 : 20 + n]))
+        if oid in self.xdg_fenetres and op == 0 and not self.claviers_reels:
+            # Lipstick n'envoie pas wl_keyboard.enter : on déduit le focus
+            # clavier de l'état « activée » de la fenêtre.
+            n = struct.unpack_from("<I", msg, 16)[0]
+            active = 4 in struct.unpack_from("<%dI" % (n // 4), msg, 20)
+            surface = self.surface_de_fenetre.get(oid)
+            with self.verrou:
+                if surface and active != (self.focus_clavier == surface):
+                    self.derniere_serie += 1
+                    serie = self.derniere_serie
+                    journal("focus clavier simulé :", "entre" if active else "quitte", surface)
+                    if active:
+                        self.focus_clavier = surface
+                        for c in self.claviers:
+                            msg = msg + message(c, 1, struct.pack("<III", serie, surface, 0))
+                        for t in self.saisies.values():
+                            msg = msg + message(t.oid, 0, struct.pack("<I", surface))
+                    else:
+                        self.focus_clavier = None
+                        for t in self.saisies.values():
+                            msg = msg + message(t.oid, 1, struct.pack("<I", surface))
+                        for c in self.claviers:
+                            msg = msg + message(c, 2, struct.pack("<II", serie, surface))
+                        if PONT:
+                            PONT.cacher()
+        if PONT and oid in self.registres and op == 0:
+            lg = struct.unpack_from("<I", msg, 12)[0]
+            if bytes(msg[16 : 16 + lg - 1]) == b"wl_seat":
+                msg = msg + message(
+                    oid, 0, struct.pack("<I", FAUX_NOM) + chaine("zwp_text_input_manager_v3") + struct.pack("<I", 1)
+                )
+        return msg
+
+    def racine(self, surface):
+        """Surface qui doit recevoir l'entrée : Lipstick ignore les régions
+        d'entrée vides des sous-surfaces, on remonte donc au parent."""
+        dx = dy = 0
+        vu = 0
+        while surface in self.entree_vide and surface in self.parents and vu < 16:
+            parent, x, y = self.parents[surface]
+            dx += x
+            dy += y
+            surface = parent
+            vu += 1
+        return surface, dx, dy
+
+    # --- client -> Lipstick -------------------------------------------
+    def _requete_base(self, msg):
+        oid, op, taille = struct.unpack_from("<IHH", msg, 0)
+        with self.verrou:
+            if oid == 1 and op == 1:  # wl_display.get_registry
+                self.registres.add(struct.unpack_from("<I", msg, 8)[0])
+            elif oid in self.registres and op == 0:  # wl_registry.bind
+                lg = struct.unpack_from("<I", msg, 12)[0]
+                iface = bytes(msg[16 : 16 + lg - 1]).decode()
+                pos = 16 + ((lg + 3) & ~3)
+                version, nouvel_id = struct.unpack_from("<II", msg, pos)
+                journal("bind", iface, "v%d" % version)
+                if iface == "wl_compositor":
+                    if version > VERSION_REELLE:
+                        struct.pack_into("<I", msg, pos, VERSION_REELLE)
+                    self.compositeurs.add(nouvel_id)
+                elif iface == "wl_subcompositor":
+                    self.sous_compositeurs.add(nouvel_id)
+                elif iface == "wl_seat":
+                    self.sieges.add(nouvel_id)
+                elif iface == "xdg_wm_base":
+                    self.xdg_bases.add(nouvel_id)
+                elif iface == "wp_viewporter":
+                    self.viewporters.add(nouvel_id)
+            elif oid in self.xdg_bases and op == 2:  # get_xdg_surface
+                xs, surf = struct.unpack_from("<II", msg, 8)
+                self.xdg_surfaces.add(xs)
+                self.surface_de_xdg[xs] = surf
+            elif oid in self.xdg_surfaces and op == 1:  # get_toplevel
+                self.xdg_fenetres.add(struct.unpack_from("<I", msg, 8)[0])
+                self.surfaces_fenetres.append(self.surface_de_xdg.get(oid))
+                self.surface_de_fenetre[struct.unpack_from("<I", msg, 8)[0]] = self.surface_de_xdg.get(oid)
+            elif oid in self.xdg_fenetres and VERBEUX:
+                noms = {2: "set_title", 7: "set_max_size", 8: "set_min_size", 9: "set_maximized", 11: "set_fullscreen"}
+                if op in (7, 8):
+                    journal("fenêtre", noms[op], struct.unpack_from("<ii", msg, 8))
+                elif op in noms and op != 2:
+                    journal("fenêtre", noms[op])
+                elif op == 2:
+                    n = struct.unpack_from("<I", msg, 8)[0]
+                    journal("titre de la fenêtre :", bytes(msg[12 : 12 + n - 1]).decode(errors="replace"))
+            elif oid in self.xdg_surfaces and op == 3 and VERBEUX:  # set_window_geometry
+                journal("géométrie de fenêtre", struct.unpack_from("<iiii", msg, 8))
+            elif oid in self.compositeurs and op == 0:  # create_surface
+                self.surfaces.add(struct.unpack_from("<I", msg, 8)[0])
+            elif oid in self.compositeurs and op == 1:  # create_region
+                self.regions[struct.unpack_from("<I", msg, 8)[0]] = False
+            elif oid in self.regions and op == 1:  # wl_region.add
+                x, y, l, h = struct.unpack_from("<iiii", msg, 8)
+                if l > 0 and h > 0:
+                    self.regions[oid] = True
+            elif oid in self.sous_compositeurs and op == 1:  # get_subsurface
+                sid, enfant, parent = struct.unpack_from("<III", msg, 8)
+                self.sous_surfaces[sid] = enfant
+                self.parents[enfant] = [parent, 0, 0]
+                journal("sous-surface", enfant, "de", parent)
+            elif oid in self.sous_surfaces:
+                enfant = self.sous_surfaces[oid]
+                if op == 0:  # destroy
+                    self.parents.pop(enfant, None)
+                    del self.sous_surfaces[oid]
+                if VERBEUX:
+                    journal("sous-surface de", enfant, "requête", op, list(struct.unpack_from("<%dI" % ((taille - 8) // 4), msg, 8)))
+                elif op == 1 and enfant in self.parents:  # set_position
+                    x, y = struct.unpack_from("<ii", msg, 8)
+                    self.parents[enfant][1:] = [x, y]
+            elif oid in self.sieges and op == 0:  # get_pointer
+                self.pointeurs[struct.unpack_from("<I", msg, 8)[0]] = (0, 0)
+            elif oid in self.sieges and op == 2:  # get_touch
+                self.tactiles.add(struct.unpack_from("<I", msg, 8)[0])
+            elif oid in self.surfaces:
+                if VERBEUX and op in (1, 6):
+                    c = self.compte.setdefault((oid, op), [0])
+                    c[0] += 1
+                    if c[0] <= 3 or c[0] % 200 == 0:
+                        journal("surface", oid, "attach" if op == 1 else "commit", "n°", c[0], list(struct.unpack_from("<Iii", msg, 8)) if op == 1 else "")
+                if op == 0:  # destroy
+                    self.surfaces.discard(oid)
+                    self.entree_vide.discard(oid)
+                    self.parents.pop(oid, None)
+                elif op == 5:  # set_input_region
+                    region = struct.unpack_from("<I", msg, 8)[0]
+                    if region and not self.regions.get(region, True):
+                        self.entree_vide.add(oid)
+                    else:
+                        self.entree_vide.discard(oid)
+                elif op == 9:  # damage_buffer -> damage (toute la surface)
+                    struct.pack_into("<IHH", msg, 0, oid, 2, taille)
+                    struct.pack_into("<iiii", msg, 8, 0, 0, TOUT, TOUT)
+        return msg
+
+    # --- Lipstick -> client -------------------------------------------
+    def _evenement_base(self, msg):
+        oid, op, taille = struct.unpack_from("<IHH", msg, 0)
+        with self.verrou:
+            if oid in self.registres and op == 0:  # wl_registry.global
+                lg = struct.unpack_from("<I", msg, 12)[0]
+                iface = bytes(msg[16 : 16 + lg - 1]).decode()
+                if iface == "wl_compositor":
+                    pos = 16 + ((lg + 3) & ~3)
+                    struct.pack_into("<I", msg, pos, VERSION_ANNONCEE)
+            elif oid == 1 and op == 1:  # wl_display.delete_id
+                i = struct.unpack_from("<I", msg, 8)[0]
+                self.registres.discard(i)
+                self.compositeurs.discard(i)
+                self.surfaces.discard(i)
+                self.sous_compositeurs.discard(i)
+                self.xdg_bases.discard(i)
+                self.xdg_surfaces.discard(i)
+                self.xdg_fenetres.discard(i)
+                self.sieges.discard(i)
+                self.tactiles.discard(i)
+                self.tactiles_reels.discard(i)
+                self.regions.pop(i, None)
+                self.pointeurs.pop(i, None)
+                self.sous_surfaces.pop(i, None)
+            elif oid in self.xdg_fenetres and op == 0:  # configure
+                l, h, n = struct.unpack_from("<iiI", msg, 8)
+                journal("Lipstick configure la fenêtre", l, h, "états", list(struct.unpack_from("<%dI" % (n // 4), msg, 20)))
+            elif oid in self.tactiles:
+                if op == 0:  # down(serial, time, surface, id, x, y)
+                    serie, t, surface, doigt, x, y = struct.unpack_from("<IIIiii", msg, 8)
+                    self.derniere_serie, self.dernier_temps = serie, t
+                    cible, dx, dy = self.racine(surface)
+                    # Si Lipstick a déjà visé une surface du client autre que
+                    # la fenêtre (panneau en sous-surface), on lui fait confiance.
+                    if self.popups and cible in self.surfaces_fenetres:
+                        # Un appui hors des menus va à la fenêtre : Firefox
+                        # referme alors lui-même ses menus.
+                        ox, oy = self.origine(surface)
+                        ax, ay = x / 256 + ox, y / 256 + oy
+                        for pid in reversed(list(self.popups)):
+                            p = self.popups[pid]
+                            px, py = self.origine(p["surface"])
+                            gx, gy = self.geometries.get(p["xs"], (0, 0))
+                            if px + gx <= ax < px + gx + p["l"] and py + gy <= ay < py + gy + p["h"]:
+                                cible, dx, dy = p["surface"], ox - px, oy - py
+                                break
+                    journal("toucher objet", oid, "surface", surface, "->", cible, "à", x / 256, y / 256, "décalage", dx, dy)
+                    self.decalages[(oid, doigt)] = (dx, dy)
+                    struct.pack_into("<IIIiii", msg, 8, serie, t, cible, doigt, x + dx * 256, y + dy * 256)
+                elif VERBEUX and op != 2:
+                    journal("tactile", {1: "up", 3: "frame", 4: "cancel"}.get(op, op), list(struct.unpack_from("<%dI" % ((taille - 8) // 4), msg, 8)))
+                if op == 2:  # motion(time, id, x, y)
+                    t, doigt, x, y = struct.unpack_from("<Iiii", msg, 8)
+                    dx, dy = self.decalages.get((oid, doigt), (0, 0))
+                    if dx or dy:
+                        struct.pack_into("<Iiii", msg, 8, t, doigt, x + dx * 256, y + dy * 256)
+                # Lipstick (QtWayland 5.6) n'émet que sur un seul wl_touch par
+                # client ; GTK et Firefox ont chacun le leur : on diffuse.
+                self.tactiles_reels.add(oid)
+                if len(self.tactiles_reels) == 1:
+                    for autre in self.tactiles:
+                        if autre != oid:
+                            copie = bytearray(msg[: struct.unpack_from("<H", msg, 6)[0]])
+                            struct.pack_into("<I", copie, 0, autre)
+                            msg = msg + copie
+            elif oid in self.pointeurs:
+                if op == 0:  # enter(serial, surface, x, y)
+                    serie, surface, x, y = struct.unpack_from("<IIii", msg, 8)
+                    cible, dx, dy = self.racine(surface)
+                    journal("pointeur entre surface", surface, "->", cible)
+                    self.pointeurs[oid] = (dx, dy)
+                    struct.pack_into("<IIii", msg, 8, serie, cible, x + dx * 256, y + dy * 256)
+                elif VERBEUX and op not in (1, 2):
+                    journal("pointeur", {3: "button", 4: "axis"}.get(op, op), list(struct.unpack_from("<%dI" % ((taille - 8) // 4), msg, 8)))
+                if op == 1:  # leave(serial, surface)
+                    serie, surface = struct.unpack_from("<II", msg, 8)
+                    struct.pack_into("<II", msg, 8, serie, self.racine(surface)[0])
+                elif op == 2:  # motion(time, x, y)
+                    t, x, y = struct.unpack_from("<Iii", msg, 8)
+                    dx, dy = self.pointeurs[oid]
+                    if dx or dy:
+                        struct.pack_into("<Iii", msg, 8, t, x + dx * 256, y + dy * 256)
+            elif oid == 1 and op == 0:  # wl_display.error
+                lg = struct.unpack_from("<I", msg, 16)[0]
+                print(
+                    "[wl-relais] erreur de protocole : objet %d code %d : %s"
+                    % (
+                        struct.unpack_from("<I", msg, 8)[0],
+                        struct.unpack_from("<I", msg, 12)[0],
+                        bytes(msg[20 : 20 + lg - 1]).decode(errors="replace"),
+                    ),
+                    file=sys.stderr,
+                    flush=True,
+                )
+        return msg
+
+    def injecter_appui(self, x, y, seul=None, vers=None):
+        """Diagnostic : simule un appui bref en (x, y) sur la dernière fenêtre."""
+        import time
+
+        with self.verrou:
+            tactiles = [t for t in self.tactiles if seul in (None, t)]
+            fenetres = [f for f in self.surfaces_fenetres if f in self.surfaces]
+            if not tactiles or not fenetres:
+                return False
+            surface = fenetres[-1]
+            self.derniere_serie += 2
+            serie = self.derniere_serie
+            self.dernier_temps += 500
+            t = self.dernier_temps
+        reel = next(iter(self.tactiles_reels), None)
+        tactile = seul or reel or tactiles[0]
+        bas = struct.pack("<IHHIIIiii", tactile, 0, 32, serie, t, surface, 0, int(x * 256), int(y * 256))
+        trame = struct.pack("<IHH", tactile, 3, 8)
+        haut = struct.pack("<IHHIIi", tactile, 1, 20, serie + 1, t + 80, 0)
+        suite = [bas, trame, None]
+        if vers:  # glissement jusqu'à « vers » en une dizaine d'étapes
+            for i in range(1, 11):
+                gx, gy = x + (vers[0] - x) * i / 10, y + (vers[1] - y) * i / 10
+                suite += [struct.pack("<IHHIiii", tactile, 2, 24, t + 20 * i, 0, int(gx * 256), int(gy * 256)), trame, None]
+        suite += [haut, trame]
+        for m in suite:
+            if m is None:
+                time.sleep(0.03 if vers else 0.08)
+            else:
+                self.vers_client(bytes(self._evenement_base(bytearray(m))))
+        if reel is None:
+            with self.verrou:
+                self.tactiles_reels.discard(tactile)
+        journal("appui injecté", x, y, "surface", surface, "tactiles", tactiles)
+        return True
+
+    def pompe(self, source, dest, traiter):
+        tampon = bytearray()
+        fds = []
+        try:
+            while True:
+                donnees, nouveaux = recevoir(source)
+                fds.extend(nouveaux)
+                if not donnees:
+                    break
+                tampon += donnees
+                sortie = bytearray()
+                pos = 0
+                while len(tampon) - pos >= 8:
+                    taille = struct.unpack_from("<H", tampon, pos + 6)[0]
+                    if taille < 8:
+                        raise ValueError("message Wayland invalide")
+                    if len(tampon) - pos < taille:
+                        break
+                    sortie += traiter(bytearray(tampon[pos : pos + taille]))
+                    pos += taille
+                del tampon[:pos]
+                if sortie:
+                    if dest is self.client:
+                        with self.verrou_client:
+                            envoyer(dest, sortie, fds)
+                    else:
+                        envoyer(dest, sortie, fds)
+                    fds = []
+        except (OSError, ValueError) as e:
+            journal("fin de pompe :", e)
+        finally:
+            for s in (source, dest):
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def lancer(self):
+        a = threading.Thread(
+            target=self.pompe, args=(self.client, self.serveur, self.requete), daemon=True
+        )
+        b = threading.Thread(
+            target=self.pompe, args=(self.serveur, self.client, self.evenement), daemon=True
+        )
+        a.start()
+        b.start()
+
+        def fermer():
+            a.join()
+            b.join()
+            self.client.close()
+            self.serveur.close()
+
+        threading.Thread(target=fermer, daemon=True).start()
+
+
+SESSIONS = []
+
+
+def commande_diagnostic(ecoute):
+    """En mode débogage : SIGUSR1 lit « x y » dans <socket>.appui et l'injecte."""
+    import signal
+
+    def traiter(*_):
+        try:
+            v = open(ecoute + ".appui").read().split()
+            x, y = float(v[0]), float(v[1])
+            seul = int(v[2]) if len(v) == 3 else None
+            vers = (float(v[2]), float(v[3])) if len(v) == 4 else None
+        except (OSError, ValueError) as e:
+            journal("appui illisible :", e)
+            return
+        def faire():
+            for s in list(SESSIONS):
+                try:
+                    s.injecter_appui(x, y, seul, vers)
+                except OSError:
+                    pass
+        threading.Thread(target=faire, daemon=True).start()
+
+    signal.signal(signal.SIGUSR1, traiter)
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    ecoute = sys.argv[1]
+    lipstick = sys.argv[2] if len(sys.argv) > 2 else "/run/display/wayland-0"
+    try:
+        os.unlink(ecoute)
+    except FileNotFoundError:
+        pass
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(ecoute)
+    os.chmod(ecoute, 0o600)
+    srv.listen(8)
+    global PONT
+    if not os.environ.get("WL_RELAIS_SANS_CLAVIER"):
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+            from maliit_pont import PontMaliit
+
+            PONT = PontMaliit(journal)
+            journal("clavier Maliit relié")
+        except Exception as e:
+            print("[wl-relais] clavier Sailfish indisponible :", repr(e), file=sys.stderr, flush=True)
+    if VERBEUX:
+        commande_diagnostic(ecoute)
+    try:
+        while True:
+            client, _ = srv.accept()
+            serveur = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                serveur.connect(lipstick)
+            except OSError as e:
+                print("[wl-relais] Lipstick injoignable :", e, file=sys.stderr)
+                client.close()
+                continue
+            journal("nouveau client")
+            session = Session(client, serveur)
+            if VERBEUX:
+                SESSIONS.append(session)
+            session.lancer()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.close()
+        try:
+            os.unlink(ecoute)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    main()
