@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Mini-client Marionette (diagnostic) : capture d'écran et exécution de JS
-dans le contexte chrome de Firefox lancé avec --marionette."""
+"""Tiny Marionette client (diagnostics): screenshots and JS execution in
+the chrome context of a Firefox started with --marionette."""
 import base64, json, socket, sys
 
 

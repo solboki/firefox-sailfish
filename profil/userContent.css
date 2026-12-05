@@ -1,4 +1,4 @@
-/* Firefox sur Sailfish OS : page d'accueil sur une seule colonne, à la largeur de l'écran. */
+/* Firefox on Sailfish OS: home page in a single column, at screen width. */
 @-moz-document url("about:home"), url("about:newtab") {
   .container.nova-enabled {
     display: block !important;
@@ -29,15 +29,15 @@
   dialog.customize-menu { width: 100vw !important; max-width: 100vw !important; }
 }
 
-/* Pages internes pensées pour le bureau (paramètres, vue des onglets,
-   historique, extensions…) : on les réduit pour qu'elles tiennent en largeur. */
+/* Internal pages designed for the desktop (settings, tab view, history,
+   extensions…): we scale them down so that they fit the width. */
 @-moz-document url-prefix("about:preferences"), url-prefix("about:firefoxview"),
   url-prefix("about:addons"), url-prefix("about:logins"), url-prefix("about:config"),
   url-prefix("about:downloads"), url-prefix("about:support"), url-prefix("about:profiles") {
   :root { zoom: 0.7 !important; }
 }
 
-/* Vue des onglets, de l'historique et des onglets fermés (Firefox View) */
+/* Open tabs, history and closed tabs view (Firefox View) */
 @-moz-document url-prefix("about:firefoxview") {
   .main-container { min-width: 0 !important; }
   main#pages { padding-inline: 4px !important; margin-inline: 0 !important; }

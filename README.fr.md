@@ -59,7 +59,8 @@ Retrait : `./install.sh --desinstaller`.
 
 L'échelle d'affichage est calculée d'après la largeur de l'écran (page de
 375 points de large) ; `FIREFOX_SAILFISH_ECHELLE=2.5` force une autre valeur.
-`WL_RELAIS_DEBUG=1` rend le relais bavard.
+`WL_RELAIS_DEBUG=1` rend le relais bavard. Les commentaires du code sont en
+anglais ; les identifiants et les messages du journal restent en français.
 
 ## Limites connues
 

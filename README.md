@@ -59,7 +59,8 @@ stay in place. Update: `git pull`, then restart Firefox. Removal:
 
 The display scale is computed from the screen width (375-point wide page);
 `FIREFOX_SAILFISH_ECHELLE=2.5` forces another value. `WL_RELAIS_DEBUG=1` makes
-the relay verbose. Source comments are in French.
+the relay verbose. Comments are in English; identifiers and log messages are
+in French.
 
 ## Translations
 

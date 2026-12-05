@@ -1,16 +1,16 @@
 #!/bin/sh
-# Lance Firefox (Flatpak, binaire officiel) sur Sailfish OS à travers wl-relais.
+# Starts Firefox (Flatpak, official binary) on Sailfish OS through wl-relais.
 ICI="$(dirname "$(readlink -f "$0")")"
 RUN="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 NOM="wayland-ffx-$$"
 EXT=/usr/lib/aarch64-linux-gnu/GL/host
 
-# Réglages mobiles, style Sailfish et couleurs de l'ambiance, à chaque lancement.
+# Mobile settings, Sailfish style and ambience colours, at every start.
 python3 "$ICI/preparer_profil.py" &
 PREPARATION=$!
 
-# Le portail de documents de Flatpak peut rester bloqué (« Transport endpoint
-# is not connected ») : Flatpak refuse alors tout lancement. On le répare.
+# Flatpak's document portal can get stuck ("Transport endpoint is not
+# connected"): Flatpak then refuses to start anything. We repair it.
 if [ -e "$RUN/doc" ] || grep -q " $RUN/doc " /proc/mounts; then
     if ! ls "$RUN/doc" >/dev/null 2>&1; then
         fusermount -u "$RUN/doc" 2>/dev/null || fusermount -uz "$RUN/doc" 2>/dev/null
@@ -19,8 +19,8 @@ if [ -e "$RUN/doc" ] || grep -q " $RUN/doc " /proc/mounts; then
     fi
 fi
 
-# Le relais est le client Wayland que voit Lipstick : on lui donne le nom du
-# lanceur pour que l'écran des applications lui associe l'icône et le titre.
+# The relay is the Wayland client Lipstick sees: we give it the launcher's
+# name so that the app switcher associates the icon and title with it.
 bash -c 'exec -a "$0" python3 "$@"' "$0" "$ICI/wl-relais.py" "$RUN/$NOM" &
 RELAIS=$!
 trap 'kill $RELAIS 2>/dev/null; rm -f "$RUN/$NOM"' EXIT INT TERM

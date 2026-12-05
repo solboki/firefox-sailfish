@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Prépare le profil Firefox avant chaque lancement : réglages mobiles,
-feuilles de style Sailfish et couleurs de l'ambiance courante."""
+"""Prepares the Firefox profile before each start: mobile settings,
+Sailfish style sheets and colours of the current ambience."""
 import glob
 import json
 import os
@@ -9,8 +9,8 @@ import subprocess
 import sys
 
 ICI = os.path.dirname(os.path.realpath(__file__))
-# Extension Flatpak locale, montée dans /app/etc/firefox : permet de charger
-# un script d'interface (autoconfig) sans toucher à Firefox lui-même.
+# Local Flatpak extension, mounted in /app/etc/firefox: lets us load an
+# interface script (autoconfig) without touching Firefox itself.
 CONFIG_SYSTEME = os.path.expanduser(
     "~/.local/share/flatpak/extension/org.mozilla.firefox.systemconfig/%s/stable" % os.uname().machine
 )
@@ -26,7 +26,7 @@ def dconf(cle, defaut):
 
 
 def couleur(cle, defaut):
-    """Les couleurs Sailfish sont en #AARRGGBB ; CSS veut #RRGGBB."""
+    """Sailfish colours are #AARRGGBB; CSS wants #RRGGBB."""
     v = dconf("/desktop/jolla/theme/color/" + cle, defaut)
     return "#" + v[-6:] if len(v) in (7, 9) and v.startswith("#") else defaut
 
@@ -45,8 +45,8 @@ def version_firefox():
 
 
 def echelle():
-    """Agrandissement de l'interface : la page fait 375 points de large, comme
-    sur les autres téléphones. FIREFOX_SAILFISH_ECHELLE force une autre valeur."""
+    """Interface scale: the page is 375 points wide, as on other phones.
+    FIREFOX_SAILFISH_ECHELLE forces another value."""
     v = os.environ.get("FIREFOX_SAILFISH_ECHELLE")
     if v:
         return v
@@ -62,11 +62,11 @@ def echelle():
 
 
 def associations():
-    """Garde Firefox proposé pour les liens sans masquer les autres navigateurs.
+    """Keeps Firefox offered for links without hiding the other browsers.
 
-    Sailfish (libcontentaction) ne lit que le premier mimeinfo.cache qui cite
-    un type : celui du dossier de l'utilisateur masque celui du système. On le
-    régénère donc, puis on y ajoute les applications du système.
+    Sailfish (libcontentaction) only reads the first mimeinfo.cache that
+    mentions a type: the one in the user's folder hides the system one. So we
+    regenerate it, then add the system applications to it.
     """
     locales = os.path.expanduser("~/.local/share/applications")
     cache = os.path.join(locales, "mimeinfo.cache")
@@ -96,7 +96,7 @@ def main():
         associations()
     except Exception as e:
         print("firefox-sailfish : associations de liens non mises à jour :", repr(e), file=sys.stderr)
-    sombre = dconf("/desktop/jolla/theme/color_scheme", "0") == "0"  # texte clair sur fond sombre
+    sombre = dconf("/desktop/jolla/theme/color_scheme", "0") == "0"  # light text on a dark background
     ambiance = """:root {
   --sf-fond: %s;
   --sf-primaire: %s;
@@ -117,11 +117,11 @@ def main():
         "dom.w3c_touch_events.enabled": 1,
         "browser.newtabpage.activity-stream.showWeather": False,
         "ui.systemUsesDarkTheme": 1 if sombre else 0,
-        # traduction locale des pages (désactivée par défaut dans ce Firefox) ;
-        # déclenchée par le bouton « Traduire » de la barre supplémentaire
+        # local page translation (disabled by default in this Firefox);
+        # triggered by the "Translate" button of the extra bar
         "browser.translations.enable": True,
         "browser.translations.automaticallyPopup": False,
-        # pas de synthèse vocale sur Sailfish : ne pas le signaler à chaque lancement
+        # no speech synthesis on Sailfish: do not report it at every start
         "media.webspeech.synth.dont_notify_on_error": True,
         "browser.uiCustomization.state": json.dumps(
             json.load(open(os.path.join(ICI, "profil", "barre.json"))), separators=(",", ":")
@@ -148,5 +148,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as e:  # ne jamais empêcher le lancement
+    except Exception as e:  # never prevent the launch
         print("firefox-sailfish : préparation du profil échouée :", repr(e), file=sys.stderr)

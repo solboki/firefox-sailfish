@@ -1,17 +1,17 @@
 #!/bin/sh
-# Ouvre un lien dans Firefox (appelé par Sailfish OS : « Ouvrir avec »).
-# Si Firefox tourne déjà, le lien lui est transmis et sa fenêtre est ramenée
-# au premier plan ; sinon Firefox est lancé normalement avec ce lien.
+# Opens a link in Firefox (called by Sailfish OS: "Open with").
+# If Firefox is already running, the link is handed to it and its window is
+# brought to the foreground; otherwise Firefox is started with that link.
 LANCEUR="$HOME/.local/bin/firefox-sailfish"
 RELAIS=$(pgrep -f 'wl-relais.py' | head -1)
 SOCK=""
 [ -n "$RELAIS" ] && SOCK=$(tr '\0' '\n' < "/proc/$RELAIS/cmdline" | grep wayland-ffx | head -1)
 if [ -n "$SOCK" ] && [ -S "$SOCK" ] && [ $# -gt 0 ]; then
-    # Firefox reconnaît l'instance déjà ouverte et lui passe le lien
+    # Firefox recognises the running instance and passes it the link
     WAYLAND_DISPLAY="$(basename "$SOCK")" flatpak run --user \
         --env=MOZ_ENABLE_WAYLAND=1 org.mozilla.firefox "$@" >/dev/null 2>&1
 fi
-# lance Firefox, ou ramène sa fenêtre devant s'il tourne déjà
+# starts Firefox, or raises its window if it is already running
 if [ -n "$SOCK" ] && [ -S "$SOCK" ]; then
     exec /usr/bin/invoker --type=generic --id=firefox-sailfish --single-instance "$LANCEUR"
 fi

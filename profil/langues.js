@@ -1,8 +1,8 @@
-/* Traductions des libellés ajoutés par sailfish.js.
-   La langue suivie est celle de l'interface de Firefox ; le français est la
-   langue d'origine (les clés), l'anglais sert pour toute langue absente.
-   Pour ajouter une langue : ajouter son code à LANGUES et une colonne à
-   chaque ligne, dans le même ordre. */
+/* Translations of the labels added by sailfish.js.
+   The language followed is that of Firefox's interface; French is the source
+   language (the keys), English is used for any missing language.
+   To add a language: add its code to LANGUES and one column to each row,
+   in the same order. */
 (function () {
   const LANGUES = ["en", "de", "es", "it", "pt", "nl", "pl", "ru", "fi", "sv", "zh"];
   const TEXTES = {

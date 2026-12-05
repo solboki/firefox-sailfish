@@ -1,10 +1,10 @@
 #!/bin/sh
-# Installe l'adaptation Sailfish OS de Firefox (Flatpak officiel de Flathub).
-# Tout est installé pour l'utilisateur courant ; rien ne demande root, sauf
-# l'installation préalable de Flatpak lui-même (voir README.md).
+# Installs the Sailfish OS adaptation of Firefox (official Flathub Flatpak).
+# Everything is installed for the current user; nothing needs root, except
+# installing Flatpak itself beforehand (see README.md).
 set -e
 ICI="$(dirname "$(readlink -f "$0")")"
-# messages en français ou en anglais selon la langue du système
+# messages in French or English depending on the system language
 case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in fr*) FR=1 ;; *) FR= ;; esac
 dire() { if [ -n "$FR" ]; then echo "$1"; else echo "$2"; fi; }
 

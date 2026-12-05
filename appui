@@ -1,5 +1,5 @@
 #!/bin/sh
-# Diagnostic : simule un appui « x y » ou un glissement « x1 y1 x2 y2 » en pixels écran (relais lancé avec WL_RELAIS_DEBUG=1).
+# Diagnostics: simulates a tap "x y" or a swipe "x1 y1 x2 y2" in screen pixels (relay started with WL_RELAIS_DEBUG=1).
 PID=$(pgrep -f 'wl-relais.py' | head -1)
 SOCK=$(tr '\0' '\n' < /proc/$PID/cmdline | grep wayland-ffx)
 echo "$1 $2 $3 $4" > "$SOCK.appui" && kill -USR1 "$PID"

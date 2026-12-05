@@ -1,7 +1,7 @@
-"""Pont vers le clavier virtuel de Sailfish OS (serveur Maliit, D-Bus pair à pair).
+"""Bridge to the Sailfish OS virtual keyboard (Maliit server, peer-to-peer D-Bus).
 
-Le relais Wayland s'en sert pour afficher le clavier et recevoir le texte saisi.
-Tout le dialogue D-Bus vit dans un fil GLib dédié.
+The Wayland relay uses it to show the keyboard and receive the typed text.
+All the D-Bus traffic lives in a dedicated GLib thread.
 """
 import sys
 import threading
@@ -21,23 +21,23 @@ class PontMaliit:
         self.GLib = GLib
         self.journal = journal
         self.derniere = None
-        self.cible = None  # objet recevant le texte (voir SaisieTexte du relais)
+        self.cible = None  # object receiving the text (see SaisieTexte in the relay)
         self.visible = False
         dbus.mainloop.glib.threads_init()
         self.boucle_dbus = dbus.mainloop.glib.DBusGMainLoop()
         self.conn = None
         self.boucle = GLib.MainLoop()
-        # Se connecter AVANT de lancer la boucle : sinon ce fil et celui de la
-        # boucle manipulent en même temps les mêmes connexions D-Bus, ce qui
-        # corrompt parfois la mémoire (plantage « malloc_consolidate » au
-        # démarrage). Ensuite, seul le fil de la boucle touche à D-Bus.
+        # Connect BEFORE starting the loop: otherwise this thread and the
+        # loop thread handle the same D-Bus connections at the same time,
+        # which sometimes corrupts memory ("malloc_consolidate" crash at
+        # startup). Afterwards only the loop thread touches D-Bus.
         self._connecter()
         threading.Thread(target=self.boucle.run, daemon=True).start()
 
     # ------------------------------------------------------------------
     def _connecter(self):
         dbus = self.dbus
-        session = dbus.SessionBus(private=True)  # appel bloquant simple, sans boucle
+        session = dbus.SessionBus(private=True)  # plain blocking call, no main loop
         session.set_exit_on_disconnect(False)
         adresse = session.get_object("org.maliit.server", "/org/maliit/server/address").Get(
             "org.maliit.Server.Address", "address", dbus_interface="org.freedesktop.DBus.Properties"
@@ -49,14 +49,14 @@ class PontMaliit:
 
     def _filtre(self, conn, msg):
         low = self.dbus.lowlevel
-        if msg.get_type() != 1:  # pas un appel de méthode
+        if msg.get_type() != 1:  # not a method call
             return low.HANDLER_RESULT_NOT_YET_HANDLED
         nom = msg.get_member()
         args = msg.get_args_list()
         reponse = None
         try:
             reponse = self._appel_recu(nom, args)
-        except Exception as e:  # ne jamais casser la boucle D-Bus
+        except Exception as e:  # never break the D-Bus loop
             print("[wl-relais] maliit:", nom, "a échoué :", repr(e), file=sys.stderr, flush=True)
         if not msg.get_no_reply():
             r = low.MethodReturnMessage(msg)

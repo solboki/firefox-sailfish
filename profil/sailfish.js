@@ -1,8 +1,8 @@
-/* Chargé dans chaque fenêtre de navigation par sailfish.cfg (autoconfig).
-   Ajoute au menu principal l'entrée « Voir davantage » : un second panneau,
-   ouvert à gauche par-dessus le menu, qui donne accès aux entrées de bureau
-   masquées du menu principal (userChrome.css). Chaque ligne déclenche
-   l'entrée d'origine, restée dans le menu principal. */
+/* Loaded in every browser window by sailfish.cfg (autoconfig).
+   Adds the "See more" entry to the main menu: a second panel, opened on the
+   left over the menu, giving access to the desktop entries hidden from the
+   main menu (userChrome.css). Each row triggers the original entry, which
+   stays in the main menu. */
 if (!window.sailfishT) {
   try {
     Services.scriptloader.loadSubScript("resource://sailfish/langues.js?" + Date.now(), window);
@@ -13,7 +13,7 @@ if (!window.sailfishT) {
 }
 (function () {
   const t = window.sailfishT;
-  // [identifiant de l'entrée d'origine, libellé de secours, garder le menu ouvert]
+  // [id of the original entry, fallback label, keep the menu open]
   const ENTREES = [
     ["appMenu-fxa-label2", t("Compte Firefox")],
     ["appMenu-new-window-button2", t("Nouvelle fenêtre")],
@@ -29,8 +29,8 @@ if (!window.sailfishT) {
     ["appMenu-help-button2", t("Aide et signalements"), true],
     ["appMenu-quit-button2", t("Quitter")],
   ];
-  // entrées qui ouvrent un sous-menu du menu principal : on referme seulement
-  // le panneau « Voir davantage »
+  // entries that open a submenu of the main menu: we only close the
+  // "See more" panel
   const SOUS_MENUS = ["appMenu-tab-groups-button", "appMenu-more-button2", "appMenu-help-button2"];
 
   function xul(nom, attributs, parent) {
@@ -77,7 +77,7 @@ if (!window.sailfishT) {
           panneau.hidePopup();
         }
         if (SOUS_MENUS.includes(id)) {
-          // le sous-menu a besoin de son entrée d'origine visible pour s'ouvrir
+          // the submenu needs its original entry to be visible in order to open
           origine.setAttribute("sfvisible", "true");
           const menu = document.getElementById("appMenu-popup");
           const cacher = () => origine.removeAttribute("sfvisible");
@@ -106,7 +106,7 @@ if (!window.sailfishT) {
       closemenu: "none",
     });
     bouton.addEventListener("command", () => {
-      // bord gauche de l'écran, bas du panneau posé sur la barre
+      // left edge of the screen, bottom of the panel resting on the bar
       const panneau = creerPanneau();
       const hauteur = 44 * panneau.querySelectorAll("toolbarbutton").length + 2;
       const bas = document.getElementById("nav-bar").screenY;
@@ -125,11 +125,10 @@ if (!window.sailfishT) {
   }
 })();
 
-/* Barre d'outils supplémentaire, escamotable : on la fait apparaître en
-   glissant vers le haut sur la barre principale, disparaître en glissant vers
-   le bas, et on la fait défiler du doigt pour atteindre tous ses boutons.
-   Un appui long sur les barres ouvre le choix des boutons (à la place du
-   mode de personnalisation de bureau de Firefox, inutilisable au doigt). */
+/* Extra, retractable toolbar: it appears when swiping up on the main bar,
+   disappears when swiping down, and scrolls under the finger to reach all
+   its buttons. A long press on the bars opens the button chooser (instead
+   of Firefox's desktop customization mode, unusable with a finger). */
 (function () {
   const t = window.sailfishT;
   if (document.getElementById("sailfish-barre2")) {
@@ -139,16 +138,16 @@ if (!window.sailfishT) {
   if (!barre) {
     return;
   }
-  // 1 : barre principale (celle du champ d'adresse), 2 : barre supplémentaire
+  // 1: main bar (the one with the address field), 2: extra bar
   const PREFS = { 1: "sailfish.barre1.boutons", 2: "sailfish.barre2.boutons" };
   const UA = "general.useragent.override";
   const commande = id => () => {
     const c = document.getElementById(id);
     c ? c.doCommand() : goDoCommand(id);
   };
-  // entrée du menu principal (même masquée) déclenchée telle quelle
+  // main menu entry (even hidden) triggered as is
   const duMenu = id => () => PanelMultiView.getViewNode(document, id)?.doCommand();
-  // Court message au-dessus des barres
+  // Short message above the bars
   let annonceur = null;
   let minuterie = null;
   function annonce(texte) {
@@ -162,9 +161,9 @@ if (!window.sailfishT) {
     clearTimeout(minuterie);
     minuterie = setTimeout(() => (annonceur.hidden = true), 3500);
   }
-  // Traduction directe de la page (le panneau de Firefox s'ancre à un bouton
-  // de la barre d'adresse que l'on n'affiche pas) ; un second appui rétablit
-  // la page d'origine.
+  // Direct page translation (Firefox's panel anchors to an address bar
+  // button that we do not show); a second press restores the original
+  // page.
   function traduire() {
     let acteur;
     try {
@@ -193,7 +192,7 @@ if (!window.sailfishT) {
   }
   const B = "chrome://browser/skin/";
   const G = "chrome://global/skin/icons/";
-  // identifiant : [libellé, icône, action]
+  // id: [label, icon, action]
   const ACTIONS = {
     avancer: [t("Avancer"), B + "forward.svg", commande("Browser:Forward")],
     accueil: [t("Accueil"), B + "home.svg", () => BrowserCommands.home()],
@@ -205,7 +204,7 @@ if (!window.sailfishT) {
       t("Version ordinateur / mobile"),
       B + "device-desktop.svg",
       () => {
-        // la version mobile est rétablie à chaque lancement par le lanceur
+        // the mobile version is restored at every start by the launcher
         if (Services.prefs.prefHasUserValue(UA)) {
           window._sfUA = Services.prefs.getStringPref(UA);
           Services.prefs.clearUserPref(UA);
@@ -233,8 +232,8 @@ if (!window.sailfishT) {
     extensions: [t("Extensions et thèmes"), "chrome://mozapps/skin/extensions/extension.svg", duMenu("appMenu-extensions-themes-button")],
     motsDePasse: [t("Mots de passe"), B + "login.svg", duMenu("appMenu-passwords-button")],
   };
-  // Éléments propres à la barre principale : boutons d'origine de Firefox
-  // identifiant : [libellé, icône, identifiant du bouton Firefox]
+  // Items specific to the main bar: Firefox's own buttons
+  // id: [label, icon, id of the Firefox button]
   const NATIFS = {
     retour: [t("Retour"), B + "back.svg", "back-button"],
     adresse: [t("Champ d’adresse (toujours présent)"), G + "search-glass.svg", "urlbar-container"],
@@ -268,15 +267,15 @@ if (!window.sailfishT) {
     if (quelle == 1) {
       appliquerBarre1();
     } else {
-      // toutes les fenêtres suivent
+      // every window follows
       for (const f of Services.wm.getEnumerator("navigator:browser")) {
         f.sailfishBarre2Reconstruire?.();
       }
     }
   }
 
-  // --- barre principale ---------------------------------------------------
-  // Nos actions y deviennent de vrais boutons de barre d'outils de Firefox.
+  // --- main bar -----------------------------------------------------------
+  // Our actions become real Firefox toolbar buttons there.
   window.sailfishAction = id => {
     try {
       ACTIONS[id][2]();
@@ -323,8 +322,8 @@ if (!window.sailfishT) {
       }
     });
   }
-  // Le lanceur remet la disposition par défaut à chaque démarrage : on
-  // réapplique le choix de l'utilisateur s'il en a fait un.
+  // The launcher resets the default layout at every start: we reapply
+  // the user's choice if there is one.
   if (Services.prefs.prefHasUserValue(PREFS[1])) {
     try {
       appliquerBarre1();
@@ -342,7 +341,7 @@ if (!window.sailfishT) {
     return e;
   }
 
-  // --- la barre -----------------------------------------------------------
+  // --- the extra bar ------------------------------------------------------
   const barre2 = xul("hbox", { id: "sailfish-barre2", align: "center" });
   barre2.hidden = true;
   barre.before(barre2);
@@ -375,8 +374,8 @@ if (!window.sailfishT) {
   };
   window.sailfishBarre2 = montrer;
 
-  // --- gestes -------------------------------------------------------------
-  // Défilement au doigt d'une boîte ; « glisse » empêche le clic qui suit.
+  // --- gestures -----------------------------------------------------------
+  // Finger scrolling of a box; "glisse" suppresses the click that follows.
   let glisse = false;
   const point = e => e.touches?.[0] || e.changedTouches?.[0] || e;
   function gestes(zone, defilable, horizontal, surBalayage) {
@@ -424,7 +423,7 @@ if (!window.sailfishT) {
       },
       { passive: true, capture: true }
     );
-    // un glissement ne doit pas déclencher le bouton situé sous le doigt
+    // a swipe must not trigger the button under the finger
     for (const type of ["click", "command"]) {
       zone.addEventListener(
         type,
@@ -449,10 +448,10 @@ if (!window.sailfishT) {
   gestes(barre, null, true, balayageVertical);
   gestes(barre2, barre2, true, balayageVertical);
 
-  // --- choix des boutons --------------------------------------------------
+  // --- button chooser -----------------------------------------------------
   let panneau = null;
   let liste = null;
-  let quelle = 2; // barre en cours de réglage
+  let quelle = 2; // bar currently being configured
   let onglets = {};
   function remplir() {
     const cat = catalogue(quelle);
@@ -540,9 +539,9 @@ if (!window.sailfishT) {
   }
   window.sailfishPersonnaliser = personnaliser;
 
-  // L'appui long sur les barres ouvrait le menu de bureau « Personnaliser la
-  // barre d'outils » ; on le remplace (sauf dans le champ d'adresse, qui garde
-  // son menu copier/coller).
+  // A long press on the bars used to open the desktop "Customize toolbar"
+  // menu; we replace it (except in the address field, which keeps its
+  // copy/paste menu).
   document.getElementById("navigator-toolbox").addEventListener(
     "contextmenu",
     e => {
@@ -551,7 +550,7 @@ if (!window.sailfishT) {
       }
       e.preventDefault();
       e.stopPropagation();
-      // la barre touchée est celle que l'on règle
+      // the bar that was touched is the one being configured
       personnaliser(barre2.contains(e.target) ? 2 : 1);
     },
     true

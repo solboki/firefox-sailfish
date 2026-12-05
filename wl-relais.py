@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Relais Wayland entre une application récente et Lipstick (Sailfish OS).
+"""Wayland relay between a recent application and Lipstick (Sailfish OS).
 
-Lipstick n'expose que wl_compositor v3 ; GTK/Firefox exigent la v4
-(wl_surface.damage_buffer). Ce relais annonce la v4 au client, lie la v3
-côté Lipstick et traduit damage_buffer en damage sur toute la surface.
-Tout le reste (y compris les descripteurs de fichiers) passe tel quel.
+Lipstick only exposes wl_compositor v3; GTK/Firefox require v4
+(wl_surface.damage_buffer). This relay advertises v4 to the client, binds v3
+on the Lipstick side and translates damage_buffer into a whole-surface damage.
+It also plays the roles Lipstick lacks: touch and keyboard broadcast, text
+input (Maliit), popups shown as subsurfaces, flattening of the content
+subsurface. Everything else (file descriptors included) passes through as is.
 
-Usage : wl-relais.py <socket-d-écoute> [socket-lipstick]
+Usage: wl-relais.py <listening-socket> [lipstick-socket]
 """
 import array
 import os
@@ -58,23 +60,23 @@ def envoyer(sock, donnees, fds):
         sock.sendall(vue)
 
 
-PONT = None  # PontMaliit, si le clavier Sailfish est joignable
-FAUX_NOM = 0x7F000001  # « name » du global zwp_text_input_manager_v3 simulé
+PONT = None  # PontMaliit, when the Sailfish keyboard is reachable
+FAUX_NOM = 0x7F000001  # "name" of the simulated zwp_text_input_manager_v3 global
 
-# Qt::Key -> code evdev, pour les touches spéciales envoyées par le clavier
+# Qt::Key -> evdev code, for the special keys sent by the keyboard
 TOUCHES = {
-    0x01000000: 1,  # Échap
+    0x01000000: 1,  # Escape
     0x01000001: 15,  # Tab
-    0x01000003: 14,  # Retour arrière
-    0x01000004: 28,  # Entrée
+    0x01000003: 14,  # Backspace
+    0x01000004: 28,  # Enter
     0x01000005: 28,
-    0x01000007: 111,  # Suppr
-    0x01000010: 102,  # Début
-    0x01000011: 107,  # Fin
-    0x01000012: 105,  # Gauche
-    0x01000013: 103,  # Haut
-    0x01000014: 106,  # Droite
-    0x01000015: 108,  # Bas
+    0x01000007: 111,  # Delete
+    0x01000010: 102,  # Home
+    0x01000011: 107,  # End
+    0x01000012: 105,  # Left
+    0x01000013: 103,  # Up
+    0x01000014: 106,  # Right
+    0x01000015: 108,  # Down
 }
 
 
@@ -88,7 +90,7 @@ def message(oid, op, corps=b""):
 
 
 class SaisieTexte:
-    """Un objet zwp_text_input_v3 simulé par le relais et relié à Maliit."""
+    """A zwp_text_input_v3 object simulated by the relay and wired to Maliit."""
 
     def __init__(self, session, oid):
         self.session = session
@@ -97,13 +99,13 @@ class SaisieTexte:
         self.actif = False
         self.attente = {}
         self.texte = b""
-        self.curseur = self.ancre = 0  # en octets UTF-8
+        self.curseur = self.ancre = 0  # in UTF-8 bytes
         self.but = 0
 
     def infos(self):
         avant = self.texte[: self.curseur].decode(errors="ignore")
         ancre = self.texte[: self.ancre].decode(errors="ignore")
-        # zwp_text_input_v3.content_purpose -> type de contenu Maliit
+        # zwp_text_input_v3.content_purpose -> Maliit content type
         type_maliit = {2: 1, 3: 1, 9: 1, 4: 2, 6: 3, 5: 4}.get(self.but, 0)
         return {
             "focus": True,
@@ -115,8 +117,8 @@ class SaisieTexte:
             "majuscules": self.but in (0, 7),
         }
 
-    # requêtes du client (verrou de session tenu) ; renvoie les octets à
-    # transmettre à Lipstick, toujours vides : l'objet n'existe pas là-bas.
+    # client requests (session lock held); returns the bytes to forward
+    # to Lipstick, always empty: the object does not exist there.
     def requete(self, op, msg, apres):
         if op == 0:  # destroy
             self.session.saisies.pop(self.oid, None)
@@ -149,7 +151,7 @@ class SaisieTexte:
             self.attente = {}
         return b""
 
-    # --- appels venant de Maliit (fil GLib) ---------------------------
+    # --- calls coming from Maliit (GLib thread) -----------------------
     def _fin(self):
         return message(self.oid, 5, struct.pack("<I", self.serie))
 
@@ -178,7 +180,7 @@ class SaisieTexte:
             self.texte_valide(texte, 0, 0)
 
     def zone_clavier(self, x, y, l, h):
-        pass  # Lipstick redimensionne lui-même la fenêtre quand le clavier s'ouvre
+        pass  # Lipstick resizes the window itself when the keyboard opens
 
     def clavier_ferme(self):
         pass
@@ -193,10 +195,10 @@ class Session:
         self.compositeurs = set()
         self.surfaces = set()
         self.sous_compositeurs = set()
-        self.sous_surfaces = {}  # id wl_subsurface -> id wl_surface
-        self.parents = {}  # wl_surface enfant -> [parent, x, y]
-        self.regions = {}  # id wl_region -> non vide ?
-        self.entree_vide = set()  # surfaces dont la région d'entrée est vide
+        self.sous_surfaces = {}  # wl_subsurface id -> wl_surface id
+        self.parents = {}  # child wl_surface -> [parent, x, y]
+        self.regions = {}  # wl_region id -> non-empty?
+        self.entree_vide = set()  # surfaces whose input region is empty
         self.sieges = set()
         self.xdg_bases = set()
         self.xdg_surfaces = set()
@@ -207,36 +209,36 @@ class Session:
         self.derniere_serie = 1000
         self.dernier_temps = 0
         self.tactiles = set()
-        self.tactiles_reels = set()  # canaux sur lesquels Lipstick émet
-        self.pointeurs = {}  # id wl_pointer -> (dx, dy)
-        self.decalages = {}  # (wl_touch, id du doigt) -> (dx, dy)
+        self.tactiles_reels = set()  # channels Lipstick sends on
+        self.pointeurs = {}  # wl_pointer id -> (dx, dy)
+        self.decalages = {}  # (wl_touch, touch point id) -> (dx, dy)
         self.claviers = set()
         self.claviers_reels = set()
         self.focus_clavier = None
         self.surface_de_fenetre = {}  # xdg_toplevel -> wl_surface
         self.xdg_de_fenetre = {}  # xdg_toplevel -> xdg_surface
-        self.conf_reelle = {}  # xdg_toplevel -> (largeur, hauteur, états) voulus par Lipstick
-        self.fantomes = set()  # ids connus du client seul (rappel factice côté Lipstick)
+        self.conf_reelle = {}  # xdg_toplevel -> (width, height, states) wanted by Lipstick
+        self.fantomes = set()  # ids known to the client only (dummy callback on the Lipstick side)
         self.gestionnaires_saisie = set()
-        self.saisies = {}  # id zwp_text_input_v3 -> SaisieTexte
-        # Fenêtres surgissantes (menus, panneaux) : Lipstick ne leur transmet
-        # pas les appuis ; on les lui présente comme de simples sous-surfaces
-        # et on joue nous-mêmes le rôle de xdg_popup auprès du client.
+        self.saisies = {}  # zwp_text_input_v3 id -> SaisieTexte
+        # Popups (menus, panels): Lipstick does not deliver touches to
+        # them; we present them to it as plain subsurfaces and play the
+        # xdg_popup role ourselves towards the client.
         self.compte = {}
-        # Firefox dessine dans une sous-surface de sa fenêtre ; Lipstick ne
-        # montre que la surface principale dans les vignettes d'applications.
-        # On « aplatit » : le contenu de cette sous-surface est envoyé sur la
-        # surface de la fenêtre, et ce que GTK y dessinait est écarté.
-        self.aplaties = {}  # surface de contenu -> surface de la fenêtre
-        self.parents_aplatis = {}  # surface de la fenêtre -> surface de contenu
-        self.tampons_ecartes = {}  # fenêtre -> tampon de GTK attaché, à rendre au commit
-        self.ss_aplaties = set()  # wl_subsurface connus du client seul
+        # Firefox draws in a subsurface of its window; Lipstick only shows
+        # the main surface in the app switcher thumbnails.
+        # We "flatten": the content of that subsurface is sent to the
+        # window surface, and what GTK drew there is discarded.
+        self.aplaties = {}  # content surface -> window surface
+        self.parents_aplatis = {}  # window surface -> content surface
+        self.tampons_ecartes = {}  # window -> attached GTK buffer, to release on commit
+        self.ss_aplaties = set()  # wl_subsurfaces known to the client only
         self.viewporters = set()
-        self.positionneurs = {}  # id xdg_positioner -> réglages
-        self.popups = {}  # id xdg_popup (wl_subsurface pour Lipstick) -> description
-        self.xdg_popups = {}  # id xdg_surface (connu du client seul) -> id xdg_popup
-        self.xs_detruits = set()  # xdg_surface détruits côté Lipstick à l'insu du client
-        self.geometries = {}  # id xdg_surface -> (x, y) de la géométrie de fenêtre
+        self.positionneurs = {}  # xdg_positioner id -> settings
+        self.popups = {}  # xdg_popup id (a wl_subsurface for Lipstick) -> description
+        self.xdg_popups = {}  # xdg_surface id (known to the client only) -> xdg_popup id
+        self.xs_detruits = set()  # xdg_surfaces destroyed on the Lipstick side without the client knowing
+        self.geometries = {}  # xdg_surface id -> (x, y) of the window geometry
 
     def vers_client(self, donnees):
         try:
@@ -246,9 +248,9 @@ class Session:
             pass
 
     def _fantome(self, nouvel_id):
-        """Le client crée un objet que Lipstick ne connaît pas : on occupe
-        l'identifiant côté Lipstick par un wl_display.sync, dont on avale la
-        réponse, pour garder des identifiants contigus."""
+        """The client creates an object Lipstick does not know: we occupy
+        the id on the Lipstick side with a wl_display.sync, whose reply we
+        swallow, to keep ids contiguous."""
         self.fantomes.add(nouvel_id)
         return message(1, 0, struct.pack("<I", nouvel_id))
 
@@ -264,9 +266,9 @@ class Session:
             b"".join(message(c, 3, struct.pack("<IIII", serie, t, code, 1 if appuyee else 0)) for c in claviers)
         )
 
-    # --- fenêtres surgissantes ------------------------------------------
+    # --- popups ----------------------------------------------------------
     def origine(self, surface):
-        """Position d'une surface dans le repère de sa fenêtre principale."""
+        """Position of a surface in the coordinates of its main window."""
         x = y = 0
         vu = 0
         while surface in self.parents and vu < 16:
@@ -277,7 +279,7 @@ class Session:
         return x, y
 
     def _placer(self, p, pos):
-        """Calcule la position du popup (repère : géométrie du parent)."""
+        """Computes the popup position (relative to the parent geometry)."""
         l, h = pos.get("taille", (p.get("l", 1), p.get("h", 1)))
         ax, ay, al, ah = pos.get("rect", (0, 0, 0, 0))
         ancre, gravite = pos.get("ancre", 0), pos.get("gravite", 0)
@@ -293,7 +295,7 @@ class Session:
             return y + dy - (h if gravite in haut else 0 if gravite in bas else h // 2)
 
         x, y = en_x(ancre, gravite, dx), en_y(ancre, gravite, dy)
-        # garder le popup dans la fenêtre principale
+        # keep the popup inside the main window
         fl, fh = 1032, 2186
         for conf in self.conf_reelle.values():
             if conf[0] > 0 and conf[1] > 0:
@@ -301,7 +303,7 @@ class Session:
         ox, oy = self.origine(p["parent"])
         gx, gy = self.geometries.get(p["parent_xs"], (0, 0))
         ox, oy = ox + gx, oy + gy
-        # retournement autour de l'ancre si le popup dépasse (flip_x = 4, flip_y = 8)
+        # flip around the anchor if the popup overflows (flip_x = 4, flip_y = 8)
         ajust = pos.get("ajustement", 0)
         miroir = {1: 2, 2: 1, 5: 6, 6: 5, 7: 8, 8: 7}
         if ajust & 8 and not 0 <= oy + y <= fh - h:
@@ -352,7 +354,7 @@ class Session:
         self._placer(p, self.positionneurs.get(pos_id, {}))
         self._configurer_popup(pid, apres)
         return (
-            message(xs, 0)  # xdg_surface.destroy : Lipstick ne verra qu'une sous-surface
+            message(xs, 0)  # xdg_surface.destroy: Lipstick will only see a subsurface
             + message(sc, 1, struct.pack("<III", pid, surface, parent))
             + message(pid, 5)  # set_desync
             + self._position_sous_surface(pid)
@@ -360,7 +362,7 @@ class Session:
 
     def _requete_popup(self, pid, op, msg, apres):
         p = self.popups[pid]
-        if op == 0:  # destroy (même code que wl_subsurface.destroy)
+        if op == 0:  # destroy (same opcode as wl_subsurface.destroy)
             del self.popups[pid]
             self.parents.pop(p["surface"], None)
             journal("popup fermé")
@@ -394,15 +396,15 @@ class Session:
                 if op == 0:
                     self.parents_aplatis.pop(self.aplaties.pop(oid), None)
                 elif op == 1 and struct.unpack_from("<I", msg, 8)[0] == 0:
-                    resultat = b""  # ne pas retirer le contenu de la fenêtre
+                    resultat = b""  # do not remove the window content
                 elif op in (1, 2, 3, 4, 6, 7, 8, 9):
                     oid = self.aplaties[oid]
                     struct.pack_into("<I", msg, 0, oid)
             elif oid in self.parents_aplatis and op in (1, 2, 4, 7, 8, 9):
-                # dessin de GTK sur la fenêtre : écarté. Le tampon n'est rendu
-                # qu'au commit, comme le ferait un compositeur : rendu avant,
-                # GTK le détruit alors qu'il s'en sert encore et Firefox plante
-                # (assertion cairo) au retour de la fenêtre au premier plan.
+                # GTK drawing on the window: discarded. The buffer is only released
+                # on commit, as a compositor would: released earlier, GTK destroys
+                # it while still using it and Firefox crashes (cairo assertion)
+                # when the window comes back to the foreground.
                 if op == 1:
                     self.tampons_ecartes[oid] = struct.unpack_from("<I", msg, 8)[0]
                 resultat = b""
@@ -501,7 +503,7 @@ class Session:
         resultat = None
         with self.verrou:
             if oid in self.fantomes and oid != 1:
-                resultat = b""  # wl_callback.done du rappel factice
+                resultat = b""  # wl_callback.done of the dummy callback
             elif oid == 1 and op == 1:  # wl_display.delete_id
                 i = struct.unpack_from("<I", msg, 8)[0]
                 if i in self.fantomes:
@@ -521,7 +523,7 @@ class Session:
                     self.derniere_serie = serie
                     journal("clavier", "entre dans" if op == 1 else "quitte", "la surface", surface, "objet", oid)
                 if 1 <= op <= 4:
-                    # même défaut que pour le tactile : un seul wl_keyboard servi
+                    # same flaw as for touch: only one wl_keyboard is served
                     self.claviers_reels.add(oid)
                     if len(self.claviers_reels) == 1:
                         base = bytes(msg)
@@ -551,8 +553,8 @@ class Session:
             with self.verrou:
                 self.conf_reelle[oid] = (l, h, bytes(msg[20 : 20 + n]))
         if oid in self.xdg_fenetres and op == 0 and not self.claviers_reels:
-            # Lipstick n'envoie pas wl_keyboard.enter : on déduit le focus
-            # clavier de l'état « activée » de la fenêtre.
+            # Lipstick does not send wl_keyboard.enter: keyboard focus is
+            # inferred from the window's "activated" state.
             n = struct.unpack_from("<I", msg, 16)[0]
             active = 4 in struct.unpack_from("<%dI" % (n // 4), msg, 20)
             surface = self.surface_de_fenetre.get(oid)
@@ -584,8 +586,8 @@ class Session:
         return msg
 
     def racine(self, surface):
-        """Surface qui doit recevoir l'entrée : Lipstick ignore les régions
-        d'entrée vides des sous-surfaces, on remonte donc au parent."""
+        """Surface that must receive input: Lipstick ignores the empty input
+        regions of subsurfaces, so we walk up to the parent."""
         dx = dy = 0
         vu = 0
         while surface in self.entree_vide and surface in self.parents and vu < 16:
@@ -682,7 +684,7 @@ class Session:
                         self.entree_vide.add(oid)
                     else:
                         self.entree_vide.discard(oid)
-                elif op == 9:  # damage_buffer -> damage (toute la surface)
+                elif op == 9:  # damage_buffer -> damage (whole surface)
                     struct.pack_into("<IHH", msg, 0, oid, 2, taille)
                     struct.pack_into("<iiii", msg, 8, 0, 0, TOUT, TOUT)
         return msg
@@ -720,11 +722,11 @@ class Session:
                     serie, t, surface, doigt, x, y = struct.unpack_from("<IIIiii", msg, 8)
                     self.derniere_serie, self.dernier_temps = serie, t
                     cible, dx, dy = self.racine(surface)
-                    # Si Lipstick a déjà visé une surface du client autre que
-                    # la fenêtre (panneau en sous-surface), on lui fait confiance.
+                    # If Lipstick already targeted a client surface other than the
+                    # window (a panel in a subsurface), we trust it.
                     if self.popups and cible in self.surfaces_fenetres:
-                        # Un appui hors des menus va à la fenêtre : Firefox
-                        # referme alors lui-même ses menus.
+                        # A touch outside the menus goes to the window: Firefox then
+                        # closes its menus itself.
                         ox, oy = self.origine(surface)
                         ax, ay = x / 256 + ox, y / 256 + oy
                         for pid in reversed(list(self.popups)):
@@ -744,8 +746,8 @@ class Session:
                     dx, dy = self.decalages.get((oid, doigt), (0, 0))
                     if dx or dy:
                         struct.pack_into("<Iiii", msg, 8, t, doigt, x + dx * 256, y + dy * 256)
-                # Lipstick (QtWayland 5.6) n'émet que sur un seul wl_touch par
-                # client ; GTK et Firefox ont chacun le leur : on diffuse.
+                # Lipstick (QtWayland 5.6) only sends on one wl_touch per client;
+                # GTK and Firefox each have their own: we broadcast.
                 self.tactiles_reels.add(oid)
                 if len(self.tactiles_reels) == 1:
                     for autre in self.tactiles:
@@ -785,7 +787,7 @@ class Session:
         return msg
 
     def injecter_appui(self, x, y, seul=None, vers=None):
-        """Diagnostic : simule un appui bref en (x, y) sur la dernière fenêtre."""
+        """Diagnostics: simulates a short tap at (x, y) on the last window."""
         import time
 
         with self.verrou:
@@ -804,7 +806,7 @@ class Session:
         trame = struct.pack("<IHH", tactile, 3, 8)
         haut = struct.pack("<IHHIIi", tactile, 1, 20, serie + 1, t + 80, 0)
         suite = [bas, trame, None]
-        if vers:  # glissement jusqu'à « vers » en une dizaine d'étapes
+        if vers:  # swipe up to "vers" in about ten steps
             for i in range(1, 11):
                 gx, gy = x + (vers[0] - x) * i / 10, y + (vers[1] - y) * i / 10
                 suite += [struct.pack("<IHHIiii", tactile, 2, 24, t + 20 * i, 0, int(gx * 256), int(gy * 256)), trame, None]
@@ -880,7 +882,7 @@ SESSIONS = []
 
 
 def commande_diagnostic(ecoute):
-    """En mode débogage : SIGUSR1 lit « x y » dans <socket>.appui et l'injecte."""
+    """In debug mode: SIGUSR1 reads "x y" from <socket>.appui and injects it."""
     import signal
 
     def traiter(*_):
