@@ -72,6 +72,12 @@ anglais ; les identifiants et les messages du journal restent en français.
 - Le mode « Personnaliser la barre d'outils » de Firefox est remplacé par le
   panneau de choix des boutons.
 
+## Réalisation
+
+Le code a été écrit avec l'aide d'un assistant IA (Claude Fable, d'Anthropic),
+qui travaillait sur le téléphone lui-même sous la direction de l'auteur, et
+testé par l'auteur au quotidien. Relectures et corrections bienvenues.
+
 ## Licence
 
 [Mozilla Public License 2.0](LICENSE).

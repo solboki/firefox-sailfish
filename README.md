@@ -77,6 +77,12 @@ reviewed by native speakers: corrections and new languages are welcome in
 - No speech synthesis.
 - Firefox's "Customize toolbar" mode is replaced by the button chooser panel.
 
+## How it was made
+
+The code was written with the help of an AI assistant (Claude Fable, by
+Anthropic), working on the phone itself under the author's direction, and
+tested by the author in daily use. Reviews and corrections are welcome.
+
 ## Licence
 
 [Mozilla Public License 2.0](LICENSE).
