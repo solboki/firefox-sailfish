@@ -45,3 +45,16 @@
   moz-page-nav { margin-inline: 4px 0 !important; }
   html, body { overflow-x: hidden !important; }
 }
+
+/* Settings sub-dialogs ("Manage synced data", "Connection settings"…) are
+   designed at least 40em wide and pushed the whole page out of the screen.
+   The box takes the page width, and the dialog itself is scaled down so
+   that its desktop layout fits. No overflow rule on the inner <dialog>:
+   Firefox measures the dialog height from it. */
+@-moz-document url-prefix("about:preferences") {
+  .dialogBox { min-width: 0 !important; width: 100% !important; max-width: 100% !important; margin-inline: 0 !important; }
+  .dialogFrame { min-width: 0 !important; width: 100% !important; }
+}
+@-moz-document url-prefix("chrome://") {
+  :root[subdialog] { zoom: 0.7 !important; }
+}

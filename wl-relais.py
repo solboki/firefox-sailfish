@@ -101,6 +101,9 @@ class SaisieTexte:
         self.texte = b""
         self.curseur = self.ancre = 0  # in UTF-8 bytes
         self.but = 0
+        self.en_cours = ""
+        self.avant_touche = None  # (text, cursor) before a key press not yet seen applied
+        self.rapport = threading.Event()  # set when the client reports its text
 
     def infos(self):
         avant = self.texte[: self.curseur].decode(errors="ignore")
@@ -130,6 +133,7 @@ class SaisieTexte:
         elif op == 1:  # enable
             self.attente = {"actif": True}
             self.texte, self.curseur, self.ancre, self.but = b"", 0, 0, 0
+            self.en_cours = ""
         elif op == 2:  # disable
             self.attente["actif"] = False
         elif op == 3:  # set_surrounding_text
@@ -151,6 +155,7 @@ class SaisieTexte:
             elif self.actif:
                 infos = self.infos()
                 journal("saisie : texte autour", repr(infos["texte"][-40:]), "curseur", infos["curseur"], "ancre", infos["ancre"])
+                self.rapport.set()
                 apres.append(lambda: PONT.informer(infos))
             self.attente = {}
         return b""
@@ -158,6 +163,52 @@ class SaisieTexte:
     # --- calls coming from Maliit (GLib thread) -----------------------
     def _fin(self):
         return message(self.oid, 5, struct.pack("<I", self.serie))
+
+    def _demander_texte(self):
+        """Makes Firefox report the text around the cursor. Firefox only does
+        so after an event that changes something for GTK: a bare "done" is
+        ignored, an empty commit_string is not, and it fires no event in the
+        page."""
+        self.session.vers_client(message(self.oid, 3, chaine("")) + self._fin())
+
+    def _rafraichir(self):
+        """Firefox reports the text around the cursor as it was BEFORE applying
+        what we just sent, and the keyboard would then work on outdated text
+        (it takes back a word that is no longer the one before the cursor).
+        We ask for the text again a moment later."""
+        def faire():
+            if not self.actif or self.session.saisies.get(self.oid) is not self:
+                return
+            if self.en_cours:
+                return  # an empty commit would end the word being composed
+            self._demander_texte()
+        for delai in (0.08, 0.3):
+            t = threading.Timer(delai, faire)
+            t.daemon = True
+            t.start()
+
+    def _attendre_touche(self):
+        """After a key press from the keyboard (Backspace), waits until Firefox
+        has applied it.
+
+        The keyboard sends Backspace and, in the same instant, takes the word
+        before the cursor back into composition. Firefox handles text-input
+        events as soon as it reads them, but key presses later, and it turns a
+        deletion into absolute offsets from the text it has cached: sent too
+        early, the deletion removed one character too few ("chargé " became
+        "cchargé"). We ask for the text until it differs from what it was
+        before the key press."""
+        avant = self.avant_touche
+        self.avant_touche = None
+        if avant is None or self.en_cours:
+            return
+        for _ in range(8):
+            self.rapport.clear()
+            self._demander_texte()
+            self.rapport.wait(0.06)
+            if (self.texte, self.curseur) != avant:
+                return
+        journal("saisie : la touche n'a rien changé au texte")
 
     def _suppression(self, debut, longueur):
         """delete_surrounding_text for the `longueur` characters starting
@@ -174,22 +225,33 @@ class SaisieTexte:
         return message(self.oid, 4, struct.pack("<II", o_avant, o_apres))
 
     def texte_valide(self, texte, debut, longueur):
+        self._attendre_touche()
         m = self._suppression(debut, longueur)
         m += message(self.oid, 3, chaine(texte)) + self._fin()
+        self.en_cours = ""
         self.session.vers_client(m)
+        self._rafraichir()
 
     def preedition(self, texte, debut, longueur):
         # With word prediction, the keyboard takes a word already in the text
         # back into composition (after a backspace, for instance): that word
         # must be removed from the text, or it appears twice.
+        self._attendre_touche()
         m = self._suppression(debut, longueur)
         n = len(texte.encode())
+        self.en_cours = texte
         self.session.vers_client(m + message(self.oid, 2, chaine(texte) + struct.pack("<ii", n, n)) + self._fin())
+        if not texte:
+            self._rafraichir()
 
     def touche(self, type_qt, touche, modificateurs, texte):
         code = TOUCHES.get(touche)
         if code is not None:
+            if type_qt == 6 and self.avant_touche is None:
+                self.avant_touche = (self.texte, self.curseur)
             self.session.injecter_touche(code, type_qt == 6)
+            if type_qt == 7:
+                self._rafraichir()
         elif type_qt == 6 and texte:
             self.texte_valide(texte, 0, 0)
 
@@ -536,6 +598,8 @@ class Session:
                     serie, surface = struct.unpack_from("<II", msg, 8)
                     self.derniere_serie = serie
                     journal("clavier", "entre dans" if op == 1 else "quitte", "la surface", surface, "objet", oid)
+                if op == 2 and os.environ.get("WL_RELAIS_TOUJOURS_ACTIF"):
+                    return b""  # diagnostics: keep the keyboard focus when the window goes to the background
                 if 1 <= op <= 4:
                     # same flaw as for touch: only one wl_keyboard is served
                     self.claviers_reels.add(oid)
@@ -566,11 +630,16 @@ class Session:
             l, h, n = struct.unpack_from("<iiI", msg, 8)
             with self.verrou:
                 self.conf_reelle[oid] = (l, h, bytes(msg[20 : 20 + n]))
+            if os.environ.get("WL_RELAIS_TOUJOURS_ACTIF") and 4 not in struct.unpack_from("<%dI" % (n // 4), msg, 20):
+                # diagnostics with the screen off: the client sees its window as activated
+                msg = message(oid, 0, struct.pack("<iiI", l, h, n + 4) + bytes(msg[20 : 20 + n]) + struct.pack("<I", 4))
         if oid in self.xdg_fenetres and op == 0 and not self.claviers_reels:
             # Lipstick does not send wl_keyboard.enter: keyboard focus is
             # inferred from the window's "activated" state.
             n = struct.unpack_from("<I", msg, 16)[0]
             active = 4 in struct.unpack_from("<%dI" % (n // 4), msg, 20)
+            if os.environ.get("WL_RELAIS_TOUJOURS_ACTIF"):  # diagnostics with the window in the background
+                active = True
             surface = self.surface_de_fenetre.get(oid)
             with self.verrou:
                 if surface and active != (self.focus_clavier == surface):
@@ -902,6 +971,23 @@ def commande_diagnostic(ecoute):
     def traiter(*_):
         try:
             v = open(ecoute + ".appui").read().split()
+            if v[0] == "saisie":  # plays keyboard calls: saisie [["p","word",-4,4],["c","text",0,0],["k",16777219],["d"]]
+                import json
+                etapes = json.loads(open(ecoute + ".appui").read().split(None, 1)[1])
+                def jouer():
+                    vite = etapes and etapes[0] == ["vite"]  # no pause between the calls
+                    for e in etapes:
+                        for s in list(SESSIONS):
+                            for c in list(s.saisies.values()):
+                                if c.actif:
+                                    if e[0] == "p": c.preedition(e[1], e[2], e[3])
+                                    elif e[0] == "c": c.texte_valide(e[1], e[2], e[3])
+                                    elif e[0] == "k": c.touche(6, e[1], 0, ""); c.touche(7, e[1], 0, "")
+                                    elif e[0] == "d": c.session.vers_client(c._fin())  # bare done
+                        if not vite:
+                            time.sleep(0.3)
+                threading.Thread(target=jouer, daemon=True).start()
+                return
             x, y = float(v[0]), float(v[1])
             seul = int(v[2]) if len(v) == 3 else None
             vers = (float(v[2]), float(v[3])) if len(v) == 4 else None
