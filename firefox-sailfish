@@ -23,7 +23,8 @@ fi
 # name so that the app switcher associates the icon and title with it.
 # Full path to python3: where bash is BusyBox (no gnu-bash installed),
 # "exec -a" does not search PATH and fails with "python3: not found".
-bash -c 'exec -a "$0" "$@"' "$0" "$(command -v python3)" "$ICI/wl-relais.py" "$RUN/$NOM" &
+# WL_RELAIS_PAYSAGE: the relay can show the window in landscape (rotation.py).
+WL_RELAIS_PAYSAGE="${WL_RELAIS_PAYSAGE-1}" bash -c 'exec -a "$0" "$@"' "$0" "$(command -v python3)" "$ICI/wl-relais.py" "$RUN/$NOM" &
 RELAIS=$!
 # Firefox's audio streams ignore the Sailfish media volume: this copies it
 # onto them, so that the volume keys work.
@@ -34,10 +35,14 @@ i=0
 while [ ! -S "$RUN/$NOM" ] && [ $i -lt 100 ]; do i=$((i+1)); sleep 0.05; done
 wait $PREPARATION
 
+# MOZ_DISABLE_WAYLAND_PROXY: after a few crashes Firefox inserts its own Wayland
+# proxy, which cannot reach the relay from the sandbox; Firefox then refuses
+# to start at all ("we don't have any display").
 WAYLAND_DISPLAY="$NOM" flatpak run --user \
     --filesystem=/system:ro --filesystem=/vendor:ro --filesystem=/apex:ro \
     --device=all \
     --env=MOZ_ENABLE_WAYLAND=1 \
+    --env=MOZ_DISABLE_WAYLAND_PROXY=1 \
     --env=HYBRIS_EGLPLATFORM_DIR=$EXT/lib64/libhybris \
     --env=HYBRIS_LINKER_DIR=$EXT/lib64/libhybris/linker \
     --env=HYBRIS_LD_LIBRARY_PATH=$EXT/libexec/droid-hybris/system/lib64:/usr/libexec/droid-hybris/system/lib64:/vendor/lib64:/system/lib64 \

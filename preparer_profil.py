@@ -115,6 +115,12 @@ def main():
         "layout.css.devPixelsPerPx": echelle(),
         "toolkit.legacyUserProfileCustomizations.stylesheets": True,
         "dom.w3c_touch_events.enabled": 1,
+        # Pages must also SEE a touch screen: with the mobile user agent, sites
+        # serve players whose buttons only work when "ontouchstart" exists or
+        # when the pointer is declared coarse, without hover.
+        "dom.w3c_touch_events.legacy_apis.enabled": True,
+        "ui.primaryPointerCapabilities": 1,
+        "ui.allPointerCapabilities": 1,
         "browser.newtabpage.activity-stream.showWeather": False,
         "ui.systemUsesDarkTheme": 1 if sombre else 0,
         # local page translation (disabled by default in this Firefox);
@@ -123,6 +129,13 @@ def main():
         "browser.translations.automaticallyPopup": False,
         # no speech synthesis on Sailfish: do not report it at every start
         "media.webspeech.synth.dont_notify_on_error": True,
+        # After 3 crashes in a row Firefox offers its Troubleshoot Mode in a dialog
+        # that cannot open here: it then never starts again ("we don't have any
+        # display"). -1 turns that dialog off.
+        "toolkit.startup.max_resumed_crashes": -1,
+        # Picture-in-picture needs a second, floating window: Sailfish has none.
+        "media.videocontrols.picture-in-picture.enabled": False,
+        "media.videocontrols.picture-in-picture.video-toggle.enabled": False,
         "browser.uiCustomization.state": json.dumps(
             json.load(open(os.path.join(ICI, "profil", "barre.json"))), separators=(",", ":")
         ),
@@ -138,6 +151,9 @@ def main():
         os.makedirs(chrome, exist_ok=True)
         for f in ("userChrome.css", "userContent.css", "sailfish.js", "langues.js"):
             shutil.copy(os.path.join(ICI, "profil", f), os.path.join(chrome, f))
+        # landscape video extension, loaded by sailfish.js
+        shutil.rmtree(os.path.join(chrome, "paysage"), ignore_errors=True)
+        shutil.copytree(os.path.join(ICI, "profil", "paysage"), os.path.join(chrome, "paysage"))
         with open(os.path.join(chrome, "ambiance.css"), "w") as f:
             f.write(ambiance)
         with open(os.path.join(profil, "user.js"), "w") as f:

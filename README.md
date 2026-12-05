@@ -21,6 +21,12 @@ trademark of the Mozilla Foundation.
 - **Configurable bars**: long press on the bar to choose and order the buttons
   of the main bar and of an extra pull-up bar (swipe up on the bar), including
   a "Translate page" button.
+- **Landscape mode**: Sailfish does not rotate Firefox's window, so the relay
+  does it: a "Landscape / portrait" button turns the whole interface, and a
+  site's full screen button shows its player in landscape, full screen (a
+  "Landscape video" button does the same for videos without such a button).
+  A full screen video is drawn at two thirds of the screen size and enlarged
+  by the relay, to keep its frame rate, and the screen stays on while it plays.
 - **Opening links**: Sailfish offers Firefox among the browsers; a link opens
   in a new tab when Firefox is already running.
 
@@ -40,7 +46,10 @@ cd ~/src/firefox-sailfish
 ```
 
 The script installs Firefox from Flathub for the user (`--user`), prepares the
-phone's graphics extension, then creates the launchers. The cloned folder must
+phone's graphics extension, then creates the launchers. The launcher icon is
+Firefox's own, put in the Sailfish icon shape by `flatpak-runner-icon`
+(downloaded from [solboki/flatpak-runner](https://github.com/solboki/flatpak-runner)
+if absent; without it, the original icon is used). The cloned folder must
 stay in place. Update: `git pull`, then restart Firefox. Removal:
 `./install.sh --desinstaller`.
 
@@ -53,10 +62,12 @@ stay in place. Update: `git pull`, then restart Firefox. Removal:
 | `preparer_profil.py` | at each start: preferences, style sheets, ambience colours, link associations |
 | `profil/userChrome.css`, `profil/userContent.css` | style of the interface and of internal pages |
 | `profil/sailfish.js` | menus and bars; loaded by the autoconfig (`profil/autoconfig.js`, `profil/sailfish.cfg`) installed in a local Flatpak extension |
+| `rotation.py` | landscape mode of the relay: Firefox draws a wide window, every image is turned by 90° (with pixman) before Sailfish shows it |
+| `profil/paysage/` | small local extension: a page's full screen request makes its video fill the window, in landscape |
 | `profil/langues.js` | translations of the added labels (follows Firefox's interface language) |
 | `ouvrir-lien` | opening a link from Sailfish |
 | `suivi_volume.py` | makes Firefox's sound follow the Sailfish media volume (volume keys) |
-| `marionette.py`, `appui`, `ecouteurs.js` | diagnostic tools |
+| `marionette.py`, `appui`, `ecouteurs.js`, `mesure_cadence.py` | diagnostic tools |
 
 The display scale is computed from the screen width (375-point wide page);
 `FIREFOX_SAILFISH_ECHELLE=2.5` forces another value. `WL_RELAIS_DEBUG=1` makes
@@ -74,7 +85,8 @@ reviewed by native speakers: corrections and new languages are welcome in
 ## Known limits
 
 - Tested on a single phone model.
-- Landscape mode not handled.
+- Landscape mode is switched by hand (button or full screen video), not by
+  the orientation sensor; the Sailfish keyboard stays in portrait.
 - No speech synthesis.
 - Firefox's "Customize toolbar" mode is replaced by the button chooser panel.
 

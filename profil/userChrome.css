@@ -361,3 +361,10 @@ panel toolbarseparator { margin: 0 !important; }
   --font-weight-semibold: 400 !important;
   --font-weight-bold: 400 !important;
 }
+
+/* Full screen video (profil/paysage): the video fills the window. */
+:root[sailfish-video] #navigator-toolbox,
+:root[sailfish-video] #sailfish-barre2,
+:root[sailfish-video] #sailfish-annonce {
+  display: none !important;
+}

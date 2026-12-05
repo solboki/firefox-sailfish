@@ -21,6 +21,13 @@ la Fondation Mozilla.
 - **Barres configurables** : appui long sur la barre pour choisir et ordonner
   les boutons de la barre principale et d'une barre supplémentaire escamotable
   (glisser vers le haut sur la barre), dont un bouton « Traduire ».
+- **Mode paysage** : Sailfish ne fait pas pivoter la fenêtre de Firefox, le
+  relais s'en charge : un bouton « Paysage / portrait » retourne toute
+  l'interface, et le bouton plein écran d'un site affiche son lecteur en
+  paysage, en plein écran (un bouton « Vidéo en paysage » fait de même pour
+  les vidéos sans ce bouton). Une vidéo en plein écran est dessinée aux deux
+  tiers de la taille de l'écran puis agrandie par le relais, pour tenir sa
+  cadence, et l'écran reste allumé pendant la lecture.
 - **Ouverture des liens** : Firefox est proposé par Sailfish parmi les
   navigateurs ; un lien s'ouvre dans un nouvel onglet si Firefox tourne déjà.
 
@@ -40,7 +47,11 @@ cd ~/src/firefox-sailfish
 ```
 
 Le script installe Firefox depuis Flathub pour l'utilisateur (`--user`),
-prépare l'extension graphique du téléphone, puis crée les lanceurs. Le dossier
+prépare l'extension graphique du téléphone, puis crée les lanceurs. L'icône du
+lanceur est celle de Firefox, mise à la forme des icônes Sailfish par
+`flatpak-runner-icon` (téléchargé depuis
+[solboki/flatpak-runner](https://github.com/solboki/flatpak-runner) s'il est
+absent ; sans lui, l'icône d'origine est utilisée). Le dossier
 cloné doit rester en place. Mise à jour : `git pull`, puis relancer Firefox.
 Retrait : `./install.sh --desinstaller`.
 
@@ -52,11 +63,13 @@ Retrait : `./install.sh --desinstaller`.
 | `wl-relais.py`, `maliit_pont.py` | relais Wayland et pont vers le clavier Sailfish |
 | `preparer_profil.py` | à chaque lancement : préférences, feuilles de style, couleurs de l'ambiance, associations de liens |
 | `profil/userChrome.css`, `profil/userContent.css` | style de l'interface et des pages internes |
+| `rotation.py` | mode paysage du relais : Firefox dessine une fenêtre large, chaque image est tournée de 90° (avec pixman) avant d'être montrée par Sailfish |
+| `profil/paysage/` | petite extension locale : la demande de plein écran d'une page fait remplir la fenêtre par sa vidéo, en paysage |
 | `profil/langues.js` | traductions des libellés ajoutés (langue de l'interface de Firefox) |
 | `profil/sailfish.js` | menus et barres ; chargé par l'autoconfig (`profil/autoconfig.js`, `profil/sailfish.cfg`) installée dans une extension Flatpak locale |
 | `ouvrir-lien` | ouverture d'un lien par Sailfish |
 | `suivi_volume.py` | fait suivre au son de Firefox le volume des médias de Sailfish (touches de volume) |
-| `marionette.py`, `appui`, `ecouteurs.js` | outils de diagnostic |
+| `marionette.py`, `appui`, `ecouteurs.js`, `mesure_cadence.py` | outils de diagnostic |
 
 L'échelle d'affichage est calculée d'après la largeur de l'écran (page de
 375 points de large) ; `FIREFOX_SAILFISH_ECHELLE=2.5` force une autre valeur.
@@ -68,7 +81,8 @@ anglais ; les identifiants et les messages du journal restent en français.
 - Testé sur un seul modèle de téléphone.
 - Libellés ajoutés traduits en 12 langues (`profil/langues.js`) ; les traductions
   autres que le français n'ont pas été relues par des locuteurs natifs.
-- Mode paysage non traité.
+- Le mode paysage se déclenche à la main (bouton ou vidéo en plein écran), pas
+  par le capteur d'orientation ; le clavier Sailfish reste en portrait.
 - Pas de synthèse vocale.
 - Le mode « Personnaliser la barre d'outils » de Firefox est remplacé par le
   panneau de choix des boutons.

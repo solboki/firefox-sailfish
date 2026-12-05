@@ -161,6 +161,58 @@ if (!window.sailfishT) {
     clearTimeout(minuterie);
     minuterie = setTimeout(() => (annonceur.hidden = true), 3500);
   }
+  // Landscape full screen: done by a small local extension (profil/paysage),
+  // loaded as a temporary add-on at every start. It acts by itself when a
+  // page asks for full screen; the button presses its toolbar action, for
+  // videos without a full screen button.
+  const PAYSAGE = "paysage@firefox-sailfish";
+  const extensionPaysage = () => WebExtensionPolicy.getByID(PAYSAGE)?.extension;
+  if (!extensionPaysage()) {
+    try {
+      const dossier = Services.dirsvc.get("UChrm", Ci.nsIFile);
+      dossier.append("paysage");
+      if (dossier.exists()) {
+        ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs")
+          .AddonManager.installTemporaryAddon(dossier)
+          .catch(Cu.reportError);
+      }
+    } catch (e) {
+      Cu.reportError(e);
+    }
+  }
+  // Landscape: the relay (rotation.py) turns the whole window when the
+  // window title starts with an invisible mark. The mark is added here for
+  // the "Landscape" button; the extension adds its own, as a title prefix,
+  // while a video fills the page.
+  const MARQUE_PAYSAGE = "\u2063";
+  const titreDOrigine = gBrowser.updateTitlebar.bind(gBrowser);
+  gBrowser.updateTitlebar = function () {
+    titreDOrigine();
+    if (window.sailfishEnPaysage && !document.title.startsWith(MARQUE_PAYSAGE)) {
+      document.title = MARQUE_PAYSAGE + document.title;
+    }
+  };
+  function basculerPaysage() {
+    window.sailfishEnPaysage = !window.sailfishEnPaysage;
+    gBrowser.updateTitlebar();
+  }
+  // While a video fills the page, the extension gives the window a title
+  // prefix: our bars are hidden meanwhile.
+  new MutationObserver(() => {
+    document.documentElement.toggleAttribute(
+      "sailfish-video",
+      !!document.documentElement.getAttribute("titlepreface")
+    );
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["titlepreface"] });
+  function videoPaysage() {
+    const extension = extensionPaysage();
+    if (extension) {
+      // same as a press on the extension's own toolbar button
+      ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs")
+        .ExtensionParent.apiManager.global.browserActionFor(extension)
+        ?.triggerAction(window);
+    }
+  }
   // Direct page translation (Firefox's panel anchors to an address bar
   // button that we do not show); a second press restores the original
   // page.
@@ -221,6 +273,8 @@ if (!window.sailfishT) {
     capture: [t("Capture de la page"), B + "screenshot.svg", commande("Browser:Screenshot")],
     parametres: [t("Paramètres"), G + "settings.svg", () => openPreferences()],
     traduire: [t("Traduire la page"), B + "translations.svg", traduire],
+    paysage: [t("Vidéo en paysage"), "chrome://global/skin/media/picture-in-picture-open.svg", videoPaysage],
+    pivoter: [t("Paysage / portrait"), "chrome://devtools/skin/images/command-rotate-viewport.svg", basculerPaysage],
     rouvrir: [t("Rouvrir l’onglet fermé"), G + "undo.svg", commande("History:UndoCloseTab")],
     haut: [t("Haut de la page"), G + "arrow-up.svg", commande("cmd_scrollTop")],
     bas: [t("Bas de la page"), G + "arrow-down.svg", commande("cmd_scrollBottom")],
@@ -244,7 +298,7 @@ if (!window.sailfishT) {
   const DEFAUT1 = ["retour", "adresse", "recharger", "nouvelOnglet", "onglets"];
   const catalogue = quelle => (quelle == 1 ? { ...NATIFS, ...ACTIONS } : ACTIONS);
   const DEFAUT = [
-    "avancer", "accueil", "fermer", "marquer", "chercher", "lecture", "traduire", "ordinateur",
+    "avancer", "accueil", "fermer", "marquer", "chercher", "lecture", "traduire", "pivoter", "paysage", "ordinateur",
     "zoomMoins", "zoomPlus", "historique", "telechargements", "capture", "parametres",
   ];
 

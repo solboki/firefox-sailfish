@@ -35,6 +35,13 @@ def journal(*a):
         print("[wl-relais %6.2f]" % (time.monotonic() - DEBUT), *a, file=sys.stderr, flush=True)
 
 
+def journal_erreur(ou):
+    """Unexpected error: always written, with its origin."""
+    import traceback
+
+    print("[wl-relais] erreur inattendue,", ou, ":\n" + traceback.format_exc(), file=sys.stderr, flush=True)
+
+
 def recevoir(sock):
     donnees, anc, _, _ = sock.recvmsg(65536, TAILLE_FDS)
     fds = []
@@ -61,6 +68,7 @@ def envoyer(sock, donnees, fds):
 
 
 PONT = None  # PontMaliit, when the Sailfish keyboard is reachable
+ROTATION = None  # the rotation module, when landscape mode is enabled (WL_RELAIS_PAYSAGE)
 FAUX_NOM = 0x7F000001  # "name" of the simulated zwp_text_input_manager_v3 global
 
 # Qt::Key -> evdev code, for the special keys sent by the keyboard
@@ -315,6 +323,10 @@ class Session:
         self.xdg_popups = {}  # xdg_surface id (known to the client only) -> xdg_popup id
         self.xs_detruits = set()  # xdg_surfaces destroyed on the Lipstick side without the client knowing
         self.geometries = {}  # xdg_surface id -> (x, y) of the window geometry
+        # Landscape mode: see rotation.py
+        self.rot = ROTATION.Rotation(self, journal) if ROTATION else None
+        self.reserves_directes = set()  # wl_shm_pool ids Lipstick reads directly
+        self.fds_requete = []  # file descriptors received with the requests being processed
 
     def vers_client(self, donnees):
         try:
@@ -403,6 +415,8 @@ class Session:
         px, py = self.geometries.get(p["parent_xs"], (0, 0))
         sx, sy = px + p["x"] - gx, py + p["y"] - gy
         self.parents[p["surface"]] = [p["parent"], sx, sy]
+        if self.rot:
+            sx, sy = self.rot.position(pid, p["surface"], p["parent"], sx, sy)
         return message(pid, 1, struct.pack("<ii", sx, sy)) + message(p["parent"], 6)
 
     def _configurer_popup(self, pid, apres, avant=b""):
@@ -441,6 +455,8 @@ class Session:
         if op == 0:  # destroy (same opcode as wl_subsurface.destroy)
             del self.popups[pid]
             self.parents.pop(p["surface"], None)
+            if self.rot:
+                self.rot.oublier(p["surface"])
             journal("popup fermé")
             return bytes(msg) + message(p["parent"], 6)
         if op == 2:  # reposition(positioner, token)
@@ -462,6 +478,18 @@ class Session:
         return b""
 
     def requete(self, msg):
+        if not self.rot:
+            return self._requete(msg)
+        try:
+            ecarter, avant = self.rot.requete(msg, self.fds_requete)
+        except Exception:  # never let the landscape mode stop the relay
+            journal_erreur("paysage (requête)")
+            ecarter, avant = False, b""
+        if ecarter:
+            return avant  # replaced (or dropped) by the rotation
+        return avant + self._requete(msg) if avant else self._requete(msg)
+
+    def _requete(self, msg):
         oid, op, taille = struct.unpack_from("<IHH", msg, 0)
         apres = []
         resultat = None
@@ -574,6 +602,11 @@ class Session:
         return self._requete_base(msg)
 
     def evenement(self, msg):
+        if self.rot:
+            try:
+                msg = self.rot.evenement(msg)
+            except Exception:
+                journal_erreur("paysage (événement)")
         oid, op, taille = struct.unpack_from("<IHH", msg, 0)
         apres = []
         resultat = None
@@ -869,8 +902,9 @@ class Session:
                 )
         return msg
 
-    def injecter_appui(self, x, y, seul=None, vers=None):
-        """Diagnostics: simulates a short tap at (x, y) on the last window."""
+    def injecter_appui(self, x, y, seul=None, vers=None, ecran=False):
+        """Diagnostics: simulates a short tap at (x, y) on the last window.
+        ecran: (x, y) are screen coordinates, as Lipstick would send them."""
         import time
 
         with self.verrou:
@@ -898,7 +932,10 @@ class Session:
             if m is None:
                 time.sleep(0.03 if vers else 0.08)
             else:
-                self.vers_client(bytes(self._evenement_base(bytearray(m))))
+                m = bytearray(m)
+                if ecran and self.rot:
+                    m = self.rot.evenement(m)
+                self.vers_client(bytes(self._evenement_base(m)))
         if reel is None:
             with self.verrou:
                 self.tactiles_reels.discard(tactile)
@@ -915,6 +952,8 @@ class Session:
                 if not donnees:
                     break
                 tampon += donnees
+                if dest is self.serveur:
+                    self.fds_requete = fds
                 sortie = bytearray()
                 pos = 0
                 while len(tampon) - pos >= 8:
@@ -933,6 +972,8 @@ class Session:
                     else:
                         envoyer(dest, sortie, fds)
                     fds = []
+                    if self.rot and dest is self.serveur:
+                        self.rot.rang = 0
         except (OSError, ValueError) as e:
             journal("fin de pompe :", e)
         finally:
@@ -971,6 +1012,16 @@ def commande_diagnostic(ecoute):
     def traiter(*_):
         try:
             v = open(ecoute + ".appui").read().split()
+            if v[0] == "paysage":  # paysage 0|1|2 [reduit]
+                for s in list(SESSIONS):
+                    if s.rot:
+                        threading.Thread(target=s.rot.changer, args=(int(v[1]), len(v) > 2), daemon=True).start()
+                return
+            if v[0] == "photo":  # photo <file.png>: what Lipstick was last given
+                for s in list(SESSIONS):
+                    if s.rot:
+                        threading.Thread(target=s.rot.photographier, args=(v[1],), daemon=True).start()
+                return
             if v[0] == "saisie":  # plays keyboard calls: saisie [["p","word",-4,4],["c","text",0,0],["k",16777219],["d"]]
                 import json
                 etapes = json.loads(open(ecoute + ".appui").read().split(None, 1)[1])
@@ -988,6 +1039,9 @@ def commande_diagnostic(ecoute):
                             time.sleep(0.3)
                 threading.Thread(target=jouer, daemon=True).start()
                 return
+            ecran = v[0] == "ecran"  # ecran x y: screen coordinates
+            if ecran:
+                v = v[1:]
             x, y = float(v[0]), float(v[1])
             seul = int(v[2]) if len(v) == 3 else None
             vers = (float(v[2]), float(v[3])) if len(v) == 4 else None
@@ -997,7 +1051,7 @@ def commande_diagnostic(ecoute):
         def faire():
             for s in list(SESSIONS):
                 try:
-                    s.injecter_appui(x, y, seul, vers)
+                    s.injecter_appui(x, y, seul, vers, ecran)
                 except OSError:
                     pass
         threading.Thread(target=faire, daemon=True).start()
@@ -1028,6 +1082,17 @@ def main():
             journal("clavier Maliit relié")
         except Exception as e:
             print("[wl-relais] clavier Sailfish indisponible :", repr(e), file=sys.stderr, flush=True)
+    global ROTATION
+    if os.environ.get("WL_RELAIS_PAYSAGE"):
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+            import rotation
+
+            if rotation.disponible():
+                ROTATION = rotation
+                journal("mode paysage disponible")
+        except Exception as e:
+            print("[wl-relais] mode paysage indisponible :", repr(e), file=sys.stderr, flush=True)
     if VERBEUX:
         commande_diagnostic(ecoute)
     try:
