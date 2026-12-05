@@ -123,8 +123,8 @@ class PontMaliit:
             "hasSelection": d.Boolean(infos.get("curseur", 0) != infos.get("ancre", infos.get("curseur", 0))),
             "hiddenText": d.Boolean(infos.get("cache", False)),
             "autocapitalizationEnabled": d.Boolean(infos.get("majuscules", True)),
-            "predictionEnabled": d.Boolean(False),
-            "correctionEnabled": d.Boolean(False),
+            "predictionEnabled": d.Boolean(infos.get("prediction", False)),
+            "correctionEnabled": d.Boolean(infos.get("prediction", False)),
         }
         self._envoyer("updateWidgetInformation", "a{sv}b", donnees, bool(focus_change))
 

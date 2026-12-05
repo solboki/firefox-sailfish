@@ -13,7 +13,7 @@ trademark of the Mozilla Foundation.
 
 - **Wayland relay** (`wl-relais.py`) between Firefox and Lipstick: Firefox
   starts (Lipstick only offers `wl_compositor` v3), touch and the Sailfish
-  virtual keyboard (Maliit) work, menus react to taps, the window thumbnail
+  virtual keyboard (Maliit) work, with word suggestions, menus react to taps, the window thumbnail
   shows in the app switcher.
 - **Sailfish-styled mobile interface**: single bar at the bottom, colours of
   the current ambience, Sail Sans font, compact menu, "See more" panel,
@@ -74,7 +74,7 @@ reviewed by native speakers: corrections and new languages are welcome in
 ## Known limits
 
 - Tested on a single phone model.
-- Landscape mode not handled; keyboard word prediction disabled.
+- Landscape mode not handled.
 - No speech synthesis.
 - Firefox's "Customize toolbar" mode is replaced by the button chooser panel.
 

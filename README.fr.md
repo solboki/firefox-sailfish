@@ -13,7 +13,7 @@ la Fondation Mozilla.
 
 - **Relais Wayland** (`wl-relais.py`) entre Firefox et Lipstick : Firefox
   démarre (Lipstick n'offre que `wl_compositor` v3), le tactile et le clavier
-  virtuel Sailfish (Maliit) fonctionnent, les menus réagissent aux appuis, la
+  virtuel Sailfish (Maliit) fonctionnent, suggestions de mots comprises, les menus réagissent aux appuis, la
   vignette apparaît dans l'écran des applications.
 - **Interface mobile au style Sailfish** : barre unique en bas, couleurs de
   l'ambiance courante, police Sail Sans, menu compact, panneau « Voir
@@ -68,7 +68,7 @@ anglais ; les identifiants et les messages du journal restent en français.
 - Testé sur un seul modèle de téléphone.
 - Libellés ajoutés traduits en 12 langues (`profil/langues.js`) ; les traductions
   autres que le français n'ont pas été relues par des locuteurs natifs.
-- Mode paysage non traité ; prédiction de mots du clavier désactivée.
+- Mode paysage non traité.
 - Pas de synthèse vocale.
 - Le mode « Personnaliser la barre d'outils » de Firefox est remplacé par le
   panneau de choix des boutons.

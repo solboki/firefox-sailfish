@@ -115,6 +115,9 @@ class SaisieTexte:
             "ancre": len(ancre),
             "cache": self.but in (8, 9),
             "majuscules": self.but in (0, 7),
+            # Word suggestions in ordinary text only (not URLs, numbers,
+            # passwords...). WL_RELAIS_PREDICTION=0 turns them off.
+            "prediction": self.but == 0 and os.environ.get("WL_RELAIS_PREDICTION", "1") != "0",
         }
 
     # client requests (session lock held); returns the bytes to forward
@@ -147,6 +150,7 @@ class SaisieTexte:
                     apres.append(lambda: PONT.cacher(self))
             elif self.actif:
                 infos = self.infos()
+                journal("saisie : texte autour", repr(infos["texte"][-40:]), "curseur", infos["curseur"], "ancre", infos["ancre"])
                 apres.append(lambda: PONT.informer(infos))
             self.attente = {}
         return b""
@@ -155,22 +159,32 @@ class SaisieTexte:
     def _fin(self):
         return message(self.oid, 5, struct.pack("<I", self.serie))
 
+    def _suppression(self, debut, longueur):
+        """delete_surrounding_text for the `longueur` characters starting
+        `debut` characters from the cursor (negative: before it)."""
+        if longueur <= 0:
+            return b""
+        avant = self.texte[: self.curseur].decode(errors="ignore")
+        apres_c = self.texte[self.curseur :].decode(errors="ignore")
+        n_avant = min(max(-debut, 0), longueur)
+        n_apres = longueur - n_avant
+        o_avant = len(avant[len(avant) - n_avant :].encode()) if n_avant else 0
+        o_apres = len(apres_c[:n_apres].encode())
+        journal("saisie : effacer", n_avant, "avant,", n_apres, "après le curseur")
+        return message(self.oid, 4, struct.pack("<II", o_avant, o_apres))
+
     def texte_valide(self, texte, debut, longueur):
-        m = b""
-        if longueur > 0:
-            avant = self.texte[: self.curseur].decode(errors="ignore")
-            apres_c = self.texte[self.curseur :].decode(errors="ignore")
-            n_avant = max(-debut, 0)
-            n_apres = max(longueur - n_avant, 0)
-            o_avant = len(avant[len(avant) - n_avant :].encode()) if n_avant else 0
-            o_apres = len(apres_c[:n_apres].encode())
-            m += message(self.oid, 4, struct.pack("<II", o_avant, o_apres))
+        m = self._suppression(debut, longueur)
         m += message(self.oid, 3, chaine(texte)) + self._fin()
         self.session.vers_client(m)
 
     def preedition(self, texte, debut, longueur):
+        # With word prediction, the keyboard takes a word already in the text
+        # back into composition (after a backspace, for instance): that word
+        # must be removed from the text, or it appears twice.
+        m = self._suppression(debut, longueur)
         n = len(texte.encode())
-        self.session.vers_client(message(self.oid, 2, chaine(texte) + struct.pack("<ii", n, n)) + self._fin())
+        self.session.vers_client(m + message(self.oid, 2, chaine(texte) + struct.pack("<ii", n, n)) + self._fin())
 
     def touche(self, type_qt, touche, modificateurs, texte):
         code = TOUCHES.get(touche)
