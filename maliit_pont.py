@@ -109,6 +109,8 @@ class PontMaliit:
     def montrer(self, cible, infos):
         self.cible = self.derniere = cible
         self._envoyer("activateContext")
+        # the keyboard keeps the orientation of whichever application used it last
+        self._envoyer("appOrientationChanged", "i", getattr(self, "angle", 0))
         self.informer(infos, True)
         self._envoyer("showInputMethod")
 
@@ -133,7 +135,18 @@ class PontMaliit:
             return
         self.informer({"focus": False}, True)
         self._envoyer("hideInputMethod")
+        if getattr(self, "angle", 0):
+            # or the next application without an orientation of its own
+            # (another relay) would get a landscape keyboard
+            self._envoyer("appOrientationChanged", "i", 0)
         self.cible = None
+
+    def orienter(self, angle):
+        """Tells the keyboard how the application is turned (0, 90, 180, 270)."""
+        self.journal("maliit <- orientation", angle)
+        self.angle = int(angle)
+        self._envoyer("appOrientationAboutToChange", "i", int(angle))
+        self._envoyer("appOrientationChanged", "i", int(angle))
 
     def reinitialiser(self):
         self._envoyer("reset")

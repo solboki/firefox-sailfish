@@ -22,7 +22,8 @@ trademark of the Mozilla Foundation.
   of the main bar and of an extra pull-up bar (swipe up on the bar), including
   a "Translate page" button.
 - **Landscape mode**: Sailfish does not rotate Firefox's window, so the relay
-  does it: a "Landscape / portrait" button turns the whole interface, and a
+  does it: a "Landscape / portrait" button turns the whole interface, keyboard
+  included, and a
   site's full screen button shows its player in landscape, full screen (a
   "Landscape video" button does the same for videos without such a button).
   A full screen video is drawn at two thirds of the screen size and enlarged
@@ -86,7 +87,7 @@ reviewed by native speakers: corrections and new languages are welcome in
 
 - Tested on a single phone model.
 - Landscape mode is switched by hand (button or full screen video), not by
-  the orientation sensor; the Sailfish keyboard stays in portrait.
+  the orientation sensor.
 - No speech synthesis.
 - Firefox's "Customize toolbar" mode is replaced by the button chooser panel.
 

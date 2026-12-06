@@ -38,7 +38,9 @@ MARQUES = MARQUE_PAYSAGE + MARQUE_VIDEO + MARQUE_LECTURE
 # cannot keep up with a full size landscape video. (Lipstick advertises
 # wp_viewporter but does not enlarge a surface on set_destination.)
 REDUIT = (2, 3)
-FACTEUR = 3  # room kept in our pools: at least (3/2) squared
+FACTEUR = 4  # room kept in our pools: for (3/2) squared, or for a whole
+# window when the client's is made narrower by the keyboard
+ANGLES = {0: 0, 1: 90, 2: 270}  # our orientation -> the one told to the keyboard
 
 _libc = ctypes.CDLL(None, use_errno=True)
 _libc.mmap.restype = ctypes.c_void_p
@@ -121,15 +123,18 @@ class Reserve:
 
 class Tampon:
     """A wl_buffer: l x h pixels drawn by the client; Lipstick is given
-    dl x dh pixels: the same image, turned if sens, and enlarged if dl x dh is
-    more than the turned size."""
+    dl x dh pixels. The client's image, turned if sens, covers el x eh of
+    them (enlarged if that is more than the turned size), from column ox on:
+    the columns before it are those the keyboard hides."""
 
-    def __init__(self, reserve, decalage, l, h, pas, forme, sens, dl, dh):
+    def __init__(self, reserve, decalage, l, h, pas, forme, sens, dl, dh, el=None, eh=None, ox=0):
         self.reserve = reserve
         self.decalage, self.l, self.h, self.pas, self.forme = decalage, l, h, pas, forme
         self.sens = sens  # orientation the buffer was announced to Lipstick with
         self.dl, self.dh = dl, dh
-        self.agrandi = bool(sens) and (dl, dh) != (h, l)
+        self.el, self.eh = (el, eh) if el else ((h, l) if sens else (l, h))
+        self.ox = ox
+        self.agrandi = bool(sens) and (self.el, self.eh) != (h, l)
         self.images = None  # pixman images, tied to the pool's current mappings
         self.base = None
         self.petit = None  # turned image before enlargement
@@ -165,7 +170,7 @@ class Tampon:
                 self.petit = ctypes.create_string_buffer(self.h * self.l * 4)
                 petit = p.pixman_image_create_bits(self.forme, self.h, self.l, ctypes.addressof(self.petit), self.h * 4)
                 e = (ctypes.c_int32 * 9)()
-                e[:] = [self.h * UN // self.dl, 0, 0, 0, self.l * UN // self.dh, 0, 0, 0, UN]
+                e[:] = [self.h * UN // self.el, 0, 0, 0, self.l * UN // self.eh, 0, 0, 0, UN]
                 p.pixman_image_set_transform(petit, e)
                 p.pixman_image_set_filter(petit, 2, None, 0)  # bilinear
                 p.pixman_image_set_repeat(petit, 2)  # pad: no dark line on the edges
@@ -173,9 +178,9 @@ class Tampon:
         src, dst, petit = self.images
         if petit:
             p.pixman_image_composite32(SRC, src, None, petit, 0, 0, 0, 0, 0, 0, self.h, self.l)
-            p.pixman_image_composite32(SRC, petit, None, dst, 0, 0, 0, 0, 0, 0, self.dl, self.dh)
+            p.pixman_image_composite32(SRC, petit, None, dst, 0, 0, 0, 0, self.ox, 0, self.el, self.eh)
         else:
-            p.pixman_image_composite32(SRC, src, None, dst, 0, 0, 0, 0, 0, 0, self.h, self.l)
+            p.pixman_image_composite32(SRC, src, None, dst, 0, 0, 0, 0, self.ox, 0, self.h, self.l)
 
     def liberer_images(self):
         if self.images:
@@ -237,6 +242,10 @@ class Rotation:
         self.verrou = threading.Lock()
         self.sens = 0
         self.reduit = False  # the client is asked for a smaller window (full screen video)
+        self.epais = 0  # landscape: thickness of the keyboard, at the bottom of the client's window
+        self.zone_ouverte = False  # the keyboard is shown
+        self.plein = None  # (w, h) of the window in portrait, keyboard closed
+        self.decals = {}  # wl_surface id -> column where its image starts in the buffer given to Lipstick
         self.lecture = False  # a full screen video is playing
         self.eveil = Eveil(journal)
         self.shms = set()
@@ -273,18 +282,36 @@ class Rotation:
         screen video: turned, enlarged, and exactly the window when close."""
         n, d = REDUIT
         dl, dh = (h * d + n // 2) // n, (l * d + n // 2) // n
-        for rl, rh, _ in self.reel.values():
-            if abs(rl - dl) <= 2 and abs(rh - dh) <= 2:
-                return rl, rh
+        if self.plein and abs(self.plein[0] - dl) <= 2 and abs(self.plein[1] - dh) <= 2:
+            return self.plein
         return dl, dh
 
     def _pour_client(self, l, h):
         """Window size announced to the client, from the one Lipstick gives."""
-        if self.sens:
-            l, h = h, l
-            if self.reduit:
-                l, h = l * REDUIT[0] // REDUIT[1], h * REDUIT[0] // REDUIT[1]
-        return l, h
+        if not self.sens:
+            # (told that the keyboard is turned, Lipstick gives landscape sizes)
+            return self.plein if l > h and self.plein else (l, h)
+        # In landscape Lipstick's sizes are of no use: with the keyboard open
+        # it shortens the long side of the window. We do it ourselves.
+        pl, ph = self.plein or (min(l, h), max(l, h))
+        if self.reduit:
+            return ph * REDUIT[0] // REDUIT[1], pl * REDUIT[0] // REDUIT[1]
+        return ph, max(pl - self.epais, pl // 4)
+
+    def _cache(self, l, h):
+        """Is an l x h image the client's window, narrowed by the keyboard?"""
+        return bool(self.sens and self.epais and not self.reduit and self.plein and (l, h) == self._pour_client(0, 0))
+
+    def clavier(self, x, y, l, h):
+        """The keyboard's area on the screen changed (portrait coordinates)."""
+        with self.verrou:
+            self.zone_ouverte = l > 0 and h > 0
+            epais = l if self.sens and h > l > 0 else 0
+            if epais == self.epais:
+                return
+            self.epais = epais
+        self.journal("paysage : clavier épais de", epais)
+        self._reconfigurer()
 
     def rect_vers_portrait(self, x, y, l, h, pl, ph, sens):
         """Rectangle (x, y, l, h) inside a pl x ph landscape area -> portrait."""
@@ -314,7 +341,7 @@ class Rotation:
             return x, y
         px, py = self.rect_vers_portrait(x, y, l, h, pl, ph, psens)[:2]
         rx, ry = self._rapport(parent)
-        return round(px * rx), round(py * ry)
+        return round(px * rx) + self.decals.get(parent, 0), round(py * ry)
 
     # --- client -> Lipstick ----------------------------------------------
     def requete(self, msg, fds):
@@ -347,7 +374,7 @@ class Rotation:
                 # so portrait images keep going straight to Lipstick, uncopied.
                 if self.sens and i < len(fds):
                     try:
-                        reserve = Reserve(os.dup(fds[i]), octets, FACTEUR if self.reduit else 1)
+                        reserve = Reserve(os.dup(fds[i]), octets, FACTEUR)
                     except OSError as e:
                         self.journal("paysage : réserve non doublée :", e)
                     else:
@@ -365,9 +392,16 @@ class Rotation:
                     nid, decalage, l, h, pas, forme = struct.unpack_from("<IiiiiI", msg, 8)
                     sens = self.sens if forme in FORMATS and pas == l * 4 else 0
                     dl, dh = (h, l) if sens else (l, h)
+                    el = eh = None
+                    ox = 0
                     if sens and self.reduit and reserve.facteur >= FACTEUR:
-                        dl, dh = self._agrandi(l, h)
-                    self.tampons[nid] = Tampon(reserve, decalage, l, h, pas, FORMATS.get(forme, 0), sens, dl, dh)
+                        dl, dh = el, eh = self._agrandi(l, h)
+                    elif sens and reserve.facteur >= FACTEUR and self._cache(l, h):
+                        # Lipstick keeps a whole window; the keyboard covers
+                        # the columns our image leaves empty
+                        dl, dh = self.plein
+                        ox = self.epais if sens == 1 else 0
+                    self.tampons[nid] = Tampon(reserve, decalage, l, h, pas, FORMATS.get(forme, 0), sens, dl, dh, el, eh, ox)
                     reserve.usages += 1
                     struct.pack_into("<i", msg, 12, decalage * reserve.facteur)
                     if sens:
@@ -393,7 +427,7 @@ class Rotation:
                 elif op == 6:  # commit
                     return False, self._valider(oid)
                 elif op == 0:
-                    for d in (self.attaches, self.tailles, self.places, self.derniers, self.etats, self.dests):
+                    for d in (self.attaches, self.tailles, self.places, self.derniers, self.etats, self.dests, self.decals):
                         d.pop(oid, None)
             elif oid in s.sous_surfaces and op == 1:  # wl_subsurface.set_position(x, y)
                 # (popups, which the relay presents as subsurfaces, come through position())
@@ -417,6 +451,8 @@ class Rotation:
                         # the client gives the size it draws at: what Lipstick
                         # must hear is the size of the image it is given
                         dest = self._agrandi(l, h) if self.reduit else (h, l)
+                        if self._cache(l, h):
+                            dest = self.plein
                         struct.pack_into("<ii", msg, 8, *dest)
             elif oid in s.regions and op in (1, 2) and self.sens:
                 # Regions are written for a landscape surface: "everything"
@@ -433,6 +469,8 @@ class Rotation:
                         if self.reduit:
                             n, d = REDUIT
                             r = [(v * d + n // 2) // n for v in r]
+                        elif self._cache(l + 2 * x, h + 2 * y):
+                            r = (0, 0) + self.plein
                         struct.pack_into("<iiii", msg, 8, *r)
                 elif op == 4 and struct.unpack_from("<I", msg, 8)[0] in self.faux_accuses:  # ack_configure
                     self.faux_accuses.discard(struct.unpack_from("<I", msg, 8)[0])
@@ -451,7 +489,7 @@ class Rotation:
         if tampon is None:
             if tid:  # a buffer Lipstick reads directly: the surface is back to portrait
                 for cle in (surface, s.aplaties.get(surface, surface)):
-                    for d in (self.tailles, self.etats, self.dests, self.derniers):
+                    for d in (self.tailles, self.etats, self.dests, self.derniers, self.decals):
                         d.pop(cle, None)
             return b""
         debut = time.perf_counter()
@@ -464,13 +502,14 @@ class Rotation:
         cible = s.aplaties.get(surface, surface)
         self.derniers[cible] = tampon
         taille = (tampon.l, tampon.h, tampon.sens)
-        etat = taille + (tampon.dl, tampon.dh)
+        etat = taille + (tampon.dl, tampon.dh, tampon.ox)
         avant = b""
         if self.etats.get(cible) != etat:
             self.etats[cible] = etat
             self.tailles[cible] = self.tailles[surface] = taille
+            self.decals[cible] = self.decals[surface] = tampon.ox
             if tampon.agrandi:
-                self.dests[cible] = self.dests[surface] = (tampon.dl, tampon.dh)
+                self.dests[cible] = self.dests[surface] = (tampon.el, tampon.eh)
             else:
                 self.dests.pop(cible, None)
                 self.dests.pop(surface, None)
@@ -494,6 +533,10 @@ class Rotation:
             if oid in s.xdg_fenetres and op == 0:  # configure(width, height, states)
                 l, h, n = struct.unpack_from("<iiI", msg, 8)
                 self.reel[oid] = (l, h, bytes(msg[20 : 20 + n]))
+                # (a much shorter window is one the keyboard shortened)
+                if not self.sens and not self.zone_ouverte and 0 < l <= h:
+                    if not self.plein or l != self.plein[0] or h >= self.plein[1] * 0.9:
+                        self.plein = (l, h)
                 if l > 0 and h > 0:
                     struct.pack_into("<ii", msg, 8, *self._pour_client(l, h))
                 actif = 4 in struct.unpack_from("<%dI" % (n // 4), msg, 20)
@@ -511,6 +554,7 @@ class Rotation:
                     pos = 16
                 l, h, sens = self._taille(surface)
                 rx, ry = self._rapport(surface)
+                x -= self.decals.get(surface, 0) * 256
                 x, y = round(x / rx), round(y / ry)
                 if not sens and (rx, ry) != (1.0, 1.0):
                     struct.pack_into("<ii", msg, pos, x, y)
@@ -536,7 +580,20 @@ class Rotation:
         with self.verrou:
             if (sens, reduit) == (self.sens, self.reduit):
                 return
+            tourne = sens != self.sens
+            if tourne:
+                self.epais = 0  # the keyboard tells its new place once turned
             self.sens, self.reduit = sens, reduit
+            fenetre = bool(self.reel)
+        self.journal("paysage : sens", sens, "réduit" if reduit else "")
+        if tourne and fenetre:
+            s.clavier_oriente(ANGLES.get(sens, 0))
+        self._reconfigurer()
+
+    def _reconfigurer(self):
+        """Sends the client the size its window must have now."""
+        s = self.session
+        with self.verrou:
             messages = b""
             confs = {}
             for fenetre, (l, h, etats) in self.reel.items():
@@ -551,7 +608,6 @@ class Rotation:
                 confs[fenetre] = (l, h, etats)
         with s.verrou:
             s.conf_reelle.update(confs)
-        self.journal("paysage : sens", sens, "réduit" if reduit else "")
         if messages:
             s.vers_client(messages)
 

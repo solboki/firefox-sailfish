@@ -274,7 +274,7 @@ if (!window.sailfishT) {
     parametres: [t("Paramètres"), G + "settings.svg", () => openPreferences()],
     traduire: [t("Traduire la page"), B + "translations.svg", traduire],
     paysage: [t("Vidéo en paysage"), "chrome://global/skin/media/picture-in-picture-open.svg", videoPaysage],
-    pivoter: [t("Paysage / portrait"), "chrome://devtools/skin/images/command-rotate-viewport.svg", basculerPaysage],
+    pivoter: [t("Paysage / portrait"), "resource://sailfish/pivoter.svg", basculerPaysage],
     rouvrir: [t("Rouvrir l’onglet fermé"), G + "undo.svg", commande("History:UndoCloseTab")],
     haut: [t("Haut de la page"), G + "arrow-up.svg", commande("cmd_scrollTop")],
     bas: [t("Bas de la page"), G + "arrow-down.svg", commande("cmd_scrollBottom")],
@@ -353,7 +353,9 @@ if (!window.sailfishT) {
             noeud.classList.add("sailfish-w");
           },
           onCommand(evenement) {
-            evenement.target.ownerGlobal.sailfishAction?.(id);
+            // (ownerGlobal no longer exists in recent Firefox versions)
+            const cible = evenement.target;
+            (cible.ownerGlobal || cible.ownerDocument.defaultView).sailfishAction?.(id);
           },
         });
       }

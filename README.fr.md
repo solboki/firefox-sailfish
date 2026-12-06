@@ -82,7 +82,7 @@ anglais ; les identifiants et les messages du journal restent en français.
 - Libellés ajoutés traduits en 12 langues (`profil/langues.js`) ; les traductions
   autres que le français n'ont pas été relues par des locuteurs natifs.
 - Le mode paysage se déclenche à la main (bouton ou vidéo en plein écran), pas
-  par le capteur d'orientation ; le clavier Sailfish reste en portrait.
+  par le capteur d'orientation.
 - Pas de synthèse vocale.
 - Le mode « Personnaliser la barre d'outils » de Firefox est remplacé par le
   panneau de choix des boutons.

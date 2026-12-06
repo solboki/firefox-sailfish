@@ -195,7 +195,7 @@ class SaisieTexte:
             t.daemon = True
             t.start()
 
-    def _attendre_touche(self):
+    def _attendre_touche(self, mot=None):
         """After a key press from the keyboard (Backspace), waits until Firefox
         has applied it.
 
@@ -205,17 +205,28 @@ class SaisieTexte:
         deletion into absolute offsets from the text it has cached: sent too
         early, the deletion removed one character too few ("chargé " became
         "cchargé"). We ask for the text until it differs from what it was
-        before the key press."""
+        before the key press and, when the keyboard takes a word back (mot),
+        until that word is what stands before the cursor: the text we knew
+        before the key press may itself have been out of date."""
         avant = self.avant_touche
         self.avant_touche = None
         if avant is None or self.en_cours:
             return
-        for _ in range(8):
+        if not mot and (not avant[0] or not avant[1]):
+            return  # nothing before the cursor: the key changes nothing
+        # Firefox may answer each request within a few milliseconds, with
+        # unchanged text, long before a page has applied the key: the wait is
+        # bounded in time, not in number of answers.
+        fin = time.monotonic() + 0.6
+        while time.monotonic() < fin:
+            debut = time.monotonic()
             self.rapport.clear()
             self._demander_texte()
             self.rapport.wait(0.06)
             if (self.texte, self.curseur) != avant:
-                return
+                if not mot or self.texte[: self.curseur].decode(errors="ignore").endswith(mot):
+                    return
+            time.sleep(max(0.0, 0.03 - (time.monotonic() - debut)))
         journal("saisie : la touche n'a rien changé au texte")
 
     def _suppression(self, debut, longueur):
@@ -244,7 +255,7 @@ class SaisieTexte:
         # With word prediction, the keyboard takes a word already in the text
         # back into composition (after a backspace, for instance): that word
         # must be removed from the text, or it appears twice.
-        self._attendre_touche()
+        self._attendre_touche(texte if debut < 0 and longueur == -debut else None)
         m = self._suppression(debut, longueur)
         n = len(texte.encode())
         self.en_cours = texte
@@ -264,7 +275,13 @@ class SaisieTexte:
             self.texte_valide(texte, 0, 0)
 
     def zone_clavier(self, x, y, l, h):
-        pass  # Lipstick resizes the window itself when the keyboard opens
+        # In portrait Lipstick resizes the window itself when the keyboard
+        # opens; in landscape the relay has to (rotation.py).
+        if self.session.rot:
+            try:
+                self.session.rot.clavier(x, y, l, h)
+            except Exception:
+                journal_erreur("zone du clavier")
 
     def clavier_ferme(self):
         pass
@@ -902,6 +919,10 @@ class Session:
                 )
         return msg
 
+    def clavier_oriente(self, angle):
+        if PONT:
+            PONT.orienter(angle)
+
     def injecter_appui(self, x, y, seul=None, vers=None, ecran=False):
         """Diagnostics: simulates a short tap at (x, y) on the last window.
         ecran: (x, y) are screen coordinates, as Lipstick would send them."""
@@ -1012,6 +1033,9 @@ def commande_diagnostic(ecoute):
     def traiter(*_):
         try:
             v = open(ecoute + ".appui").read().split()
+            if v[0] == "angle" and PONT:  # angle 0|90|180|270: orientation told to the keyboard
+                PONT.orienter(int(v[1]))
+                return
             if v[0] == "paysage":  # paysage 0|1|2 [reduit]
                 for s in list(SESSIONS):
                     if s.rot:

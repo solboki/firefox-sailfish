@@ -149,7 +149,7 @@ def main():
     for profil in glob.glob(PROFILS):
         chrome = os.path.join(profil, "chrome")
         os.makedirs(chrome, exist_ok=True)
-        for f in ("userChrome.css", "userContent.css", "sailfish.js", "langues.js"):
+        for f in ("userChrome.css", "userContent.css", "sailfish.js", "langues.js", "pivoter.svg"):
             shutil.copy(os.path.join(ICI, "profil", f), os.path.join(chrome, f))
         # landscape video extension, loaded by sailfish.js
         shutil.rmtree(os.path.join(chrome, "paysage"), ignore_errors=True)
