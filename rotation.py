@@ -19,8 +19,10 @@ the screen, 2 with the top on the left edge.
 import ctypes
 import os
 import struct
+import subprocess
 import threading
 import time
+import weakref
 
 TOUT = 0x7FFFFFFF
 UN = 65536  # 1.0 in pixman fixed point
@@ -235,6 +237,88 @@ class Eveil:
                 self.journal("écran : demande refusée :", repr(e))
 
 
+class Capteur:
+    """Follows the orientation sensor (Sailfish's sensor service) while one
+    of our windows is the active one, and turns them as the phone is held.
+    Nothing is done while Sailfish's orientation lock is set
+    (Settings > Display), or with WL_RELAIS_CAPTEUR=0."""
+
+    # readings of the sensor service -> our orientation; the others (face
+    # up, face down, upside down) change nothing
+    SENS = {4: 0, 1: 2, 2: 1}  # bottom down, left side up, right side up
+
+    def __init__(self, journal):
+        self.journal = journal
+        self.rotations = weakref.WeakSet()
+        self.fil = None
+        self.permis, self.vu = True, 0.0
+
+    def suivre(self, rotation):
+        self.rotations.add(rotation)
+        if self.fil is None and os.environ.get("WL_RELAIS_CAPTEUR", "1") != "0":
+            self.fil = threading.Thread(target=self._tourner, daemon=True)
+            self.fil.start()
+
+    def _permis(self):
+        if time.monotonic() - self.vu > 5:
+            self.vu = time.monotonic()
+            try:
+                v = subprocess.run(
+                    ["dconf", "read", "/lipstick/orientationLock"], capture_output=True, text=True, timeout=3
+                ).stdout.strip().strip("'")
+                self.permis = v in ("", "dynamic")
+            except Exception:
+                self.permis = True
+        return self.permis
+
+    def _tourner(self):
+        try:
+            import dbus
+
+            bus = dbus.SystemBus(private=True)
+            service = dbus.Interface(bus.get_object("com.nokia.SensorService", "/SensorManager"), "local.SensorManager")
+            service.loadPlugin("orientationsensor")
+            session = dbus.Int32(service.requestSensor("orientationsensor", dbus.Int64(os.getpid())))
+            objet = bus.get_object("com.nokia.SensorService", "/SensorManager/orientationsensor")
+            capteur = dbus.Interface(objet, "local.OrientationSensor")
+            proprietes = dbus.Interface(objet, "org.freedesktop.DBus.Properties")
+        except Exception as e:
+            self.journal("capteur d'orientation injoignable :", repr(e))
+            return
+        en_marche = False
+        dernier, compte = None, 0
+        while True:
+            try:
+                actifs = [r for r in list(self.rotations) if r.active]
+                permis = self._permis()
+                if not actifs or not permis:
+                    if en_marche:
+                        capteur.stop(session)
+                        en_marche = False
+                        dernier, compte = None, 0
+                    if not permis:
+                        for rot in actifs:
+                            rot.orienter(0)
+                    time.sleep(1)
+                    continue
+                if not en_marche:
+                    capteur.start(session)
+                    en_marche = True
+                sens = self.SENS.get(int(proprietes.Get("local.OrientationSensor", "orientation")[1]))
+                if sens is not None:
+                    dernier, compte = sens, (compte + 1 if sens == dernier else 1)
+                    if compte >= 2:  # the same twice: not a passing movement
+                        for rot in actifs:
+                            rot.orienter(sens)
+                time.sleep(0.4)
+            except Exception as e:
+                self.journal("capteur d'orientation :", repr(e))
+                time.sleep(5)
+
+
+CAPTEUR = None
+
+
 class Rotation:
     def __init__(self, session, journal):
         self.session = session
@@ -242,6 +326,9 @@ class Rotation:
         self.verrou = threading.Lock()
         self.sens = 0
         self.reduit = False  # the client is asked for a smaller window (full screen video)
+        self.marque_paysage = self.marque_video = False  # what the window title asks for
+        self.capteur = 0  # how the phone is held, by the sensor: 0 portrait, 1 or 2 landscape
+        self.cote = 1  # the landscape side used last
         self.epais = 0  # landscape: thickness of the keyboard, at the bottom of the client's window
         self.zone_ouverte = False  # the keyboard is shown
         self.plein = None  # (w, h) of the window in portrait, keyboard closed
@@ -355,7 +442,9 @@ class Rotation:
             nu = titre.lstrip(MARQUES)
             marques = titre[: len(titre) - len(nu)]
             self.lecture = MARQUE_LECTURE in marques
-            self.changer(1 if marques else 0, MARQUE_VIDEO in marques)
+            self.marque_video = MARQUE_VIDEO in marques
+            self.marque_paysage = MARQUE_PAYSAGE in marques
+            self._appliquer()
             self._regler_eveil()
             if nu == titre:
                 return False, b""
@@ -539,6 +628,10 @@ class Rotation:
                         self.plein = (l, h)
                 if l > 0 and h > 0:
                     struct.pack_into("<ii", msg, 8, *self._pour_client(l, h))
+                global CAPTEUR
+                if CAPTEUR is None:
+                    CAPTEUR = Capteur(self.journal)
+                CAPTEUR.suivre(self)
                 actif = 4 in struct.unpack_from("<%dI" % (n // 4), msg, 20)
                 if actif != self.active:
                     self.active = actif
@@ -572,6 +665,21 @@ class Rotation:
     # --- switching ---------------------------------------------------------
     def _regler_eveil(self):
         self.eveil.regler(self.lecture and self.active)
+
+    def orienter(self, sens):
+        """The sensor tells how the phone is held."""
+        if sens != self.capteur:
+            self.journal("paysage : capteur", sens)
+            self.capteur = sens
+            self._appliquer()
+
+    def _appliquer(self):
+        """Landscape when the title asks for it (button, full screen video),
+        on the side the phone is held; otherwise as the phone is held."""
+        if self.capteur:
+            self.cote = self.capteur
+        force = self.marque_video or self.marque_paysage
+        self.changer(self.cote if force else self.capteur, self.marque_video)
 
     def changer(self, sens, reduit=False):
         """Asks the client for a window in the other orientation or size."""

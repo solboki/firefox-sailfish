@@ -97,6 +97,132 @@ def message(oid, op, corps=b""):
     return struct.pack("<IHH", oid, op, 8 + len(corps)) + corps
 
 
+class PressePapiers:
+    """Follows the clipboard exchanges, which otherwise go straight through.
+
+    GTK calls wl_data_device.set_selection twice with the same source (the
+    second time after adding SAVE_TARGETS). Lipstick then cancels the
+    "previous" selection, which is that very source: GTK destroys it, and
+    the copy only reaches the other applications when Lipstick had time to
+    read it in between. The repeated request is dropped.
+
+    Lipstick also reads every offered type at once, to keep the copy as its
+    own (the Sailfish keyboard pastes from there). Firefox never ends the
+    transfer of the pseudo-type SAVE_TARGETS: Lipstick waited for ever, kept
+    nothing, and the keyboard pasted an older copy. That type is no longer
+    offered, and every transfer goes through a pipe of the relay, which ends
+    it after two seconds of silence."""
+
+    def __init__(self):
+        self.gestionnaires, self.appareils, self.sources, self.offres = set(), {}, set(), set()
+
+    def lier(self, iface, oid):
+        if iface == "wl_data_device_manager":
+            self.gestionnaires.add(oid)
+
+    def _texte(self, msg):
+        lg = struct.unpack_from("<I", msg, 8)[0]
+        return bytes(msg[12 : 12 + lg - 1]).decode(errors="replace")
+
+    def requete(self, msg):
+        """True when the request must not reach Lipstick."""
+        oid, op, taille = struct.unpack_from("<IHH", msg, 0)
+        if oid in self.gestionnaires and taille >= 12:
+            nid = struct.unpack_from("<I", msg, 8)[0]
+            if op == 0:
+                self.sources.add(nid)
+            else:
+                self.appareils[nid] = 0
+            journal("presse : nouvelle", "source" if op == 0 else "prise", nid)
+        elif oid in self.sources:
+            if op == 0 and taille >= 16:
+                journal("presse : source", oid, "offre", self._texte(msg))
+                if self._texte(msg) == "SAVE_TARGETS":
+                    return True  # see the class comment
+            elif op == 1:
+                self.sources.discard(oid)
+                for appareil, source in self.appareils.items():
+                    if source == oid:
+                        self.appareils[appareil] = 0
+                journal("presse : source", oid, "détruite")
+        elif oid in self.appareils:
+            if op == 1 and taille >= 16:
+                source, serie = struct.unpack_from("<II", msg, 8)
+                if source and source == self.appareils[oid]:
+                    journal("presse : set_selection répété pour la source", source, "écarté")
+                    return True
+                self.appareils[oid] = source
+                journal("presse : set_selection source", source, "série", serie)
+            elif op == 2:
+                del self.appareils[oid]
+        elif oid in self.offres:
+            if op == 1 and taille >= 16:
+                journal("presse : offre", oid, "lecture de", self._texte(msg))
+            elif op == 2:
+                self.offres.discard(oid)
+        return False
+
+    def _passer(self, fds, rang, source, type_):
+        """Lipstick reads the source through a pipe of ours: whatever the
+        client does with its end, Lipstick sees the data, then the end."""
+        if rang >= len(fds):
+            return
+        lecture, ecriture = os.pipe()
+        vers_lipstick, fds[rang] = fds[rang], ecriture  # the client gets our pipe
+
+        def faire():
+            import select
+
+            total, fin = 0, "fin normale"
+            try:
+                while True:
+                    if not select.select([lecture], [], [], 2.0)[0]:
+                        fin = "le client n'a pas terminé, lecture close"
+                        break
+                    bloc = os.read(lecture, 65536)
+                    if not bloc:
+                        break
+                    total += len(bloc)
+                    while bloc:
+                        bloc = bloc[os.write(vers_lipstick, bloc) :]
+            except OSError as e:
+                fin = "erreur %s" % e
+            for fd in (lecture, vers_lipstick):
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+            journal("presse : source", source, type_, ":", total, "octets,", fin)
+
+        threading.Thread(target=faire, daemon=True).start()
+
+    def evenement(self, msg, fds=(), rang=0):
+        oid, op, taille = struct.unpack_from("<IHH", msg, 0)
+        if oid == 1 and op == 1 and taille >= 12:  # wl_display.delete_id
+            i = struct.unpack_from("<I", msg, 8)[0]
+            self.sources.discard(i)
+            self.offres.discard(i)
+            self.gestionnaires.discard(i)
+            self.appareils.pop(i, None)
+        elif oid in self.appareils and taille >= 12:
+            if op == 0:
+                self.offres.add(struct.unpack_from("<I", msg, 8)[0])
+            elif op == 5:
+                journal("presse : Lipstick donne la sélection", struct.unpack_from("<I", msg, 8)[0])
+        elif oid in self.offres and op == 0 and taille >= 16:
+            journal("presse : offre", oid, "type", self._texte(msg))
+        elif oid in self.sources:
+            if op == 1 and taille >= 16:
+                journal("presse : Lipstick lit la source", oid, self._texte(msg))
+                self._passer(fds, rang, oid, self._texte(msg))
+                return True  # one file descriptor of the batch used
+            elif op == 2:
+                journal("presse : source", oid, "annulée par Lipstick")
+                for appareil, source in self.appareils.items():
+                    if source == oid:
+                        self.appareils[appareil] = 0
+
+
 class SaisieTexte:
     """A zwp_text_input_v3 object simulated by the relay and wired to Maliit."""
 
@@ -342,6 +468,8 @@ class Session:
         self.geometries = {}  # xdg_surface id -> (x, y) of the window geometry
         # Landscape mode: see rotation.py
         self.rot = ROTATION.Rotation(self, journal) if ROTATION else None
+        self.presse = PressePapiers()
+        self.fds_evenement, self.rang_evenement = [], 0
         self.reserves_directes = set()  # wl_shm_pool ids Lipstick reads directly
         self.fds_requete = []  # file descriptors received with the requests being processed
 
@@ -495,6 +623,11 @@ class Session:
         return b""
 
     def requete(self, msg):
+        try:
+            if self.presse.requete(msg):
+                return b""
+        except Exception:
+            journal_erreur("presse-papiers (requête)")
         if not self.rot:
             return self._requete(msg)
         try:
@@ -619,6 +752,13 @@ class Session:
         return self._requete_base(msg)
 
     def evenement(self, msg):
+        try:
+            # (file descriptors come in the order of the events that carry them)
+            oid0, op0 = struct.unpack_from("<IH", msg, 0)
+            if self.presse.evenement(msg, self.fds_evenement, self.rang_evenement) or (oid0 in self.claviers and op0 == 0):
+                self.rang_evenement += 1
+        except Exception:
+            journal_erreur("presse-papiers (événement)")
         if self.rot:
             try:
                 msg = self.rot.evenement(msg)
@@ -743,6 +883,7 @@ class Session:
                 pos = 16 + ((lg + 3) & ~3)
                 version, nouvel_id = struct.unpack_from("<II", msg, pos)
                 journal("bind", iface, "v%d" % version)
+                self.presse.lier(iface, nouvel_id)
                 if iface == "wl_compositor":
                     if version > VERSION_REELLE:
                         struct.pack_into("<I", msg, pos, VERSION_REELLE)
@@ -975,6 +1116,8 @@ class Session:
                 tampon += donnees
                 if dest is self.serveur:
                     self.fds_requete = fds
+                else:
+                    self.fds_evenement = fds
                 sortie = bytearray()
                 pos = 0
                 while len(tampon) - pos >= 8:
@@ -993,6 +1136,8 @@ class Session:
                     else:
                         envoyer(dest, sortie, fds)
                     fds = []
+                    if dest is self.client:
+                        self.rang_evenement = 0
                     if self.rot and dest is self.serveur:
                         self.rot.rang = 0
         except (OSError, ValueError) as e:
@@ -1033,6 +1178,11 @@ def commande_diagnostic(ecoute):
     def traiter(*_):
         try:
             v = open(ecoute + ".appui").read().split()
+            if v[0] == "capteur":  # capteur 0|1|2: as if the sensor said so
+                for s in list(SESSIONS):
+                    if s.rot:
+                        threading.Thread(target=s.rot.orienter, args=(int(v[1]),), daemon=True).start()
+                return
             if v[0] == "angle" and PONT:  # angle 0|90|180|270: orientation told to the keyboard
                 PONT.orienter(int(v[1]))
                 return

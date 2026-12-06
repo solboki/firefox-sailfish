@@ -22,8 +22,9 @@ la Fondation Mozilla.
   les boutons de la barre principale et d'une barre supplémentaire escamotable
   (glisser vers le haut sur la barre), dont un bouton « Traduire ».
 - **Mode paysage** : Sailfish ne fait pas pivoter la fenêtre de Firefox, le
-  relais s'en charge : un bouton « Paysage / portrait » retourne toute
-  l'interface, et le bouton plein écran d'un site affiche son lecteur en
+  relais s'en charge : l'interface, clavier compris, suit la tenue du
+  téléphone (sauf si le verrouillage d'orientation de Sailfish est actif), un
+  bouton « Paysage / portrait » la maintient en paysage, et le bouton plein écran d'un site affiche son lecteur en
   paysage, en plein écran (un bouton « Vidéo en paysage » fait de même pour
   les vidéos sans ce bouton). Une vidéo en plein écran est dessinée aux deux
   tiers de la taille de l'écran puis agrandie par le relais, pour tenir sa
@@ -81,8 +82,6 @@ anglais ; les identifiants et les messages du journal restent en français.
 - Testé sur un seul modèle de téléphone.
 - Libellés ajoutés traduits en 12 langues (`profil/langues.js`) ; les traductions
   autres que le français n'ont pas été relues par des locuteurs natifs.
-- Le mode paysage se déclenche à la main (bouton ou vidéo en plein écran), pas
-  par le capteur d'orientation.
 - Pas de synthèse vocale.
 - Le mode « Personnaliser la barre d'outils » de Firefox est remplacé par le
   panneau de choix des boutons.
