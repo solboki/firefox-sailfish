@@ -5,6 +5,13 @@ RUN="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 NOM="wayland-ffx-$$"
 EXT=/usr/lib/aarch64-linux-gnu/GL/host
 
+# Installed from the RPM package: Firefox itself comes from Flathub, fetched
+# for the user at the first start behind a small progress screen (qml/).
+if [ ! -d "$HOME/.local/share/flatpak/app/org.mozilla.firefox" ]; then
+    [ "$ICI" = /usr/share/firefox-sailfish ] && sailfish-qml firefox-sailfish
+    [ -d "$HOME/.local/share/flatpak/app/org.mozilla.firefox" ] || { echo "Firefox is not installed (see README.md)" >&2; exit 1; }
+fi
+
 # Mobile settings, Sailfish style and ambience colours, at every start.
 python3 "$ICI/preparer_profil.py" &
 PREPARATION=$!

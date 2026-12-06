@@ -2,7 +2,8 @@
 # Opens a link in Firefox (called by Sailfish OS: "Open with").
 # If Firefox is already running, the link is handed to it and its window is
 # brought to the foreground; otherwise Firefox is started with that link.
-LANCEUR="$HOME/.local/bin/firefox-sailfish"
+# the launcher next to this script (the clone, or /usr/share with the RPM)
+LANCEUR="$(dirname "$(readlink -f "$0")")/firefox-sailfish"
 # Other programs have a relay of the same name (Obsidian): ours is the one
 # whose socket is called wayland-ffx-*.
 SOCK=""

@@ -1,0 +1,61 @@
+# Builds the RPM (aarch64) on every push and on demand. A vX.Y.Z tag also
+# publishes it in a GitHub Release.
+name: Build RPM
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the build tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q rpm
+
+      # Outside a tag, the run number goes into the package Release so that a
+      # test build is never mistaken for a published version.
+      - name: Mark test builds
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          sed -i "s/^Release:.*/Release:    0.ci${{ github.run_number }}/" rpm/firefox-sailfish.spec
+
+      - name: Check that the tag matches the spec version
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          version=$(awk '/^Version:/ {print $2}' rpm/firefox-sailfish.spec)
+          test "v${version}" = "${GITHUB_REF_NAME}"
+
+      - name: Build the RPM
+        run: |
+          version=$(awk '/^Version:/ {print $2}' rpm/firefox-sailfish.spec)
+          mkdir -p "$HOME/rpmbuild/SOURCES" dist
+          tar czf "$HOME/rpmbuild/SOURCES/firefox-sailfish-${version}.tar.gz" \
+            --exclude=.git --exclude=dist --exclude=__pycache__ \
+            --transform "s,^\.,firefox-sailfish-${version}," .
+          # --nodeps: the dependencies are those of Sailfish OS, not Ubuntu's
+          rpmbuild -bb --nodeps --target aarch64 rpm/firefox-sailfish.spec
+          cp "$HOME"/rpmbuild/RPMS/aarch64/*.rpm dist/
+          rpm -qpi dist/*.rpm
+          rpm -qplv dist/*.rpm
+          rpm -qpR dist/*.rpm
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefox-sailfish-run${{ github.run_number }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes

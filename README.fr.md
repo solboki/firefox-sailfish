@@ -41,6 +41,12 @@ la Fondation Mozilla.
 
 ## Installation
 
+Soit avec le paquet RPM de la
+[dernière version](https://github.com/solboki/firefox-sailfish/releases/latest)
+(`devel-su pkcon install-local firefox-sailfish-*.rpm`, une fois le dépôt
+ci-dessus activé) : Firefox lui-même est alors récupéré sur Flathub, pour
+l'utilisateur, au premier démarrage. Soit depuis un clone, sans root :
+
 ```sh
 git clone https://github.com/solboki/firefox-sailfish ~/src/firefox-sailfish
 cd ~/src/firefox-sailfish
@@ -69,6 +75,7 @@ Retrait : `./install.sh --desinstaller`.
 | `profil/langues.js` | traductions des libellés ajoutés (langue de l'interface de Firefox) |
 | `profil/sailfish.js` | menus et barres ; chargé par l'autoconfig (`profil/autoconfig.js`, `profil/sailfish.cfg`) installée dans une extension Flatpak locale |
 | `ouvrir-lien` | ouverture d'un lien par Sailfish |
+| `preparer.sh`, `lanceur.sh`, `qml/`, `rpm/` | installation par utilisateur (Firefox depuis Flathub, lanceurs), écran de premier démarrage et spec du paquet RPM |
 | `suivi_volume.py` | fait suivre au son de Firefox le volume des médias de Sailfish (touches de volume) |
 | `marionette.py`, `appui`, `ecouteurs.js`, `mesure_cadence.py` | outils de diagnostic |
 
@@ -79,7 +86,8 @@ anglais ; les identifiants et les messages du journal restent en français.
 
 ## Limites connues
 
-- Testé sur un seul modèle de téléphone.
+- Testé sur un seul modèle de téléphone (Jolla Phone, Sailfish OS 5.2) ;
+  aarch64 seulement, Flathub n'ayant pas de Firefox pour ARM 32 bits.
 - Libellés ajoutés traduits en 12 langues (`profil/langues.js`) ; les traductions
   autres que le français n'ont pas été relues par des locuteurs natifs.
 - Pas de synthèse vocale.

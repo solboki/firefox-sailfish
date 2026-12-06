@@ -40,6 +40,12 @@ trademark of the Mozilla Foundation.
 
 ## Installation
 
+Either with the RPM package of the
+[latest release](https://github.com/solboki/firefox-sailfish/releases/latest)
+(`devel-su pkcon install-local firefox-sailfish-*.rpm`, once the repository
+above is enabled): Firefox itself is then fetched from Flathub, for the user,
+the first time the app is started. Or from a clone, without root:
+
 ```sh
 git clone https://github.com/solboki/firefox-sailfish ~/src/firefox-sailfish
 cd ~/src/firefox-sailfish
@@ -67,6 +73,7 @@ stay in place. Update: `git pull`, then restart Firefox. Removal:
 | `profil/paysage/` | small local extension: a page's full screen request makes its video fill the window, in landscape |
 | `profil/langues.js` | translations of the added labels (follows Firefox's interface language) |
 | `ouvrir-lien` | opening a link from Sailfish |
+| `preparer.sh`, `lanceur.sh`, `qml/`, `rpm/` | per-user installation (Firefox from Flathub, launchers), first-start screen and spec of the RPM package |
 | `suivi_volume.py` | makes Firefox's sound follow the Sailfish media volume (volume keys) |
 | `marionette.py`, `appui`, `ecouteurs.js`, `mesure_cadence.py` | diagnostic tools |
 
@@ -85,7 +92,8 @@ reviewed by native speakers: corrections and new languages are welcome in
 
 ## Known limits
 
-- Tested on a single phone model.
+- Tested on a single phone model (Jolla Phone, Sailfish OS 5.2); aarch64 only,
+  as Flathub has no Firefox for 32-bit ARM.
 - No speech synthesis.
 - Firefox's "Customize toolbar" mode is replaced by the button chooser panel.
 
