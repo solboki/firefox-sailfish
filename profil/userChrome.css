@@ -368,3 +368,8 @@ panel toolbarseparator { margin: 0 !important; }
 :root[sailfish-video] #sailfish-annonce {
   display: none !important;
 }
+
+/* Long menus (context menus, list of open tabs) must not cover the whole
+   screen: they keep to a part of its height and width, and scroll. */
+menupopup { max-height: 60vh !important; max-width: 80vw !important; }
+#allTabsMenu-allTabsView { max-height: 60vh !important; max-width: 80vw !important; }

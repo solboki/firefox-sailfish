@@ -3,13 +3,19 @@
 # If Firefox is already running, the link is handed to it and its window is
 # brought to the foreground; otherwise Firefox is started with that link.
 LANCEUR="$HOME/.local/bin/firefox-sailfish"
-RELAIS=$(pgrep -f 'wl-relais.py' | head -1)
+# Other programs have a relay of the same name (Obsidian): ours is the one
+# whose socket is called wayland-ffx-*.
 SOCK=""
-[ -n "$RELAIS" ] && SOCK=$(tr '\0' '\n' < "/proc/$RELAIS/cmdline" | grep wayland-ffx | head -1)
+for RELAIS in $(pgrep -f 'wl-relais.py'); do
+    SOCK=$(tr '\0' '\n' < "/proc/$RELAIS/cmdline" 2>/dev/null | grep wayland-ffx | head -1)
+    [ -n "$SOCK" ] && [ -S "$SOCK" ] && break
+    SOCK=""
+done
 if [ -n "$SOCK" ] && [ -S "$SOCK" ] && [ $# -gt 0 ]; then
     # Firefox recognises the running instance and passes it the link
     WAYLAND_DISPLAY="$(basename "$SOCK")" flatpak run --user \
-        --env=MOZ_ENABLE_WAYLAND=1 org.mozilla.firefox "$@" >/dev/null 2>&1
+        --env=MOZ_ENABLE_WAYLAND=1 --env=MOZ_DISABLE_WAYLAND_PROXY=1 \
+        org.mozilla.firefox "$@" >/dev/null 2>&1
 fi
 # starts Firefox, or raises its window if it is already running
 if [ -n "$SOCK" ] && [ -S "$SOCK" ]; then
