@@ -45,7 +45,16 @@ Soit avec le paquet RPM de la
 [dernière version](https://github.com/solboki/firefox-sailfish/releases/latest)
 (`devel-su pkcon install-local firefox-sailfish-*.rpm`, une fois le dépôt
 ci-dessus activé) : Firefox lui-même est alors récupéré sur Flathub, pour
-l'utilisateur, au premier démarrage. Soit depuis un clone, sans root :
+l'utilisateur, au premier démarrage.
+
+[![Ajouter à Harpoon](add-to-harpoon.png)](https://github.com/JuhaniLehtimaeki/Harpoon)
+
+Avec [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon), scannez ce code
+(ou ajoutez `https://github.com/solboki/firefox-sailfish`) pour installer le
+paquet et suivre ses mises à jour ; le dépôt ci-dessus doit d'abord être
+activé, Harpoon ne fournissant pas Flatpak.
+
+Soit depuis un clone, sans root :
 
 ```sh
 git clone https://github.com/solboki/firefox-sailfish ~/src/firefox-sailfish
