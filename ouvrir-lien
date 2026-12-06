@@ -2,8 +2,11 @@
 # Opens a link in Firefox (called by Sailfish OS: "Open with").
 # If Firefox is already running, the link is handed to it and its window is
 # brought to the foreground; otherwise Firefox is started with that link.
-# the launcher next to this script (the clone, or /usr/share with the RPM)
-LANCEUR="$(dirname "$(readlink -f "$0")")/firefox-sailfish"
+# The launcher next to this script, under the very path the app grid uses
+# (/usr/bin with the RPM, ~/.local/bin from a clone): invoker tells a running
+# instance by that path, and would start a second one for any other.
+LANCEUR="$(dirname "$0")/firefox-sailfish"
+[ -x "$LANCEUR" ] || LANCEUR="$(dirname "$(readlink -f "$0")")/firefox-sailfish"
 # Other programs have a relay of the same name (Obsidian): ours is the one
 # whose socket is called wayland-ffx-*.
 SOCK=""
