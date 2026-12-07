@@ -60,6 +60,11 @@ devel-su pkcon install-local firefox-sailfish-*.rpm
 Firefox lui-même est alors récupéré sur Flathub, pour l'utilisateur, au
 premier démarrage.
 
+Pour désinstaller : appui long sur l'icône dans la grille, ou Harpoon, ou
+`devel-su pkcon remove firefox-sailfish`. Firefox lui-même (le Flatpak) est
+retiré aussi ; le profil (marque-pages, mots de passe, historique) est
+conservé, et `rm -rf ~/.var/app/org.mozilla.firefox` l'efface.
+
 [![Ajouter à Harpoon](add-to-harpoon.png)](https://github.com/JuhaniLehtimaeki/Harpoon)
 
 Avec [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon), scannez ce code
@@ -82,7 +87,7 @@ lanceur est celle de Firefox, mise à la forme des icônes Sailfish par
 [solboki/flatpak-runner](https://github.com/solboki/flatpak-runner) s'il est
 absent ; sans lui, l'icône d'origine est utilisée). Le dossier
 cloné doit rester en place. Mise à jour : `git pull`, puis relancer Firefox.
-Retrait : `./install.sh --desinstaller`.
+Retrait : `./install.sh --desinstaller` (Firefox part aussi, le profil est conservé).
 
 ## Fonctionnement
 

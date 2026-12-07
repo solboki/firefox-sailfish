@@ -44,26 +44,41 @@ chmod -R u=rwX,go=rX $d/profil
 install -m 0644 qml/firefox-sailfish.qml qml/premier.py $d/qml/
 ln -s ../share/%{name}/firefox-sailfish %{buildroot}/usr/bin/firefox-sailfish
 ln -s ../share/%{name}/ouvrir-lien %{buildroot}/usr/bin/firefox-sailfish-lien
-# what package tools show for the installed package (see the file)
+# The app grid entry belongs to the package, so that Sailfish offers to
+# uninstall the app from the grid, and package tools (Harpoon) show its name
+# and icon. The icon shipped here is used until Firefox is installed.
 install -D -m 0644 rpm/firefox-sailfish.desktop %{buildroot}/usr/share/applications/firefox-sailfish.desktop
 install -D -m 0644 rpm/firefox-sailfish.png %{buildroot}/usr/share/icons/hicolor/128x128/apps/firefox-sailfish.png
 
-# The launchers are files of the phone's user (uid 100000), not of the
-# package: their icon is made on the phone from Firefox's own, once Firefox
-# is there, and only a file of the user can point to it.
+# The app grid entry is handed to the phone's user (uid 100000): once Firefox
+# is there, lanceur.sh points it to Firefox's own icon, made on the phone and
+# kept in the user's folder. The hidden launcher for links is the user's file.
 %post
 u=$(getent passwd 100000 | cut -d: -f1)
-[ -z "$u" ] || su "$u" -c "sh /usr/share/%{name}/lanceur.sh /usr/bin/firefox-sailfish /usr/bin/firefox-sailfish-lien" >/dev/null 2>&1 || :
+if [ -n "$u" ]; then
+    chown "$u" /usr/share/applications/firefox-sailfish.desktop || :
+    su "$u" -c "sh /usr/share/%{name}/lanceur.sh /usr/bin/firefox-sailfish /usr/bin/firefox-sailfish-lien" >/dev/null 2>&1 || :
+fi
 
-# Firefox, its profile and the user's settings are kept.
+# Uninstalling also removes Firefox itself (the Flatpak) and what this package
+# put in the user's folder. The profile (bookmarks, passwords, history) is
+# kept: rm -rf ~/.var/app/org.mozilla.firefox erases it.
 %postun
 if [ "$1" = 0 ]; then
+    u=$(getent passwd 100000 | cut -d: -f1)
     h=$(getent passwd 100000 | cut -d: -f6)
-    if [ -n "$h" ]; then
+    if [ -n "$u" ] && [ -n "$h" ]; then
+        su "$u" -c "flatpak uninstall --user -y --noninteractive org.mozilla.firefox; flatpak uninstall --user -y --noninteractive --unused" >/dev/null 2>&1 || :
         rm -f "$h/.local/share/applications/firefox-sailfish.desktop" \
               "$h/.local/share/applications/firefox-sailfish-lien.desktop" \
               "$h/.local/share/icons/firefox-sailfish.png"
         rm -rf "$h/.local/share/flatpak/extension/org.mozilla.firefox.systemconfig"
+        # the icon tool, only if lanceur.sh downloaded it
+        if [ -e "$h/.local/share/firefox-sailfish/flatpak-runner-icon.pose" ]; then
+            rm -f "$h/.local/bin/flatpak-runner-icon"
+            rm -rf "$h/.local/share/firefox-sailfish"
+        fi
+        su "$u" -c "update-desktop-database $h/.local/share/applications" >/dev/null 2>&1 || :
     fi
 fi
 

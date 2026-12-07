@@ -1,13 +1,10 @@
-# For package tools only (Harpoon reads the name and icon of an installed
-# package here). The launcher of the app grid is the user's own file, written
-# by lanceur.sh, which takes precedence over this hidden one.
 [Desktop Entry]
 Type=Application
 Name=Firefox
 Icon=firefox-sailfish
 Exec=/usr/bin/firefox-sailfish %u
-NoDisplay=true
 Categories=Network;WebBrowser;
+X-Flatpak=org.mozilla.firefox
 
 [X-Sailjail]
 Sandboxing=Disabled

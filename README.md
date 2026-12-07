@@ -59,6 +59,11 @@ devel-su pkcon install-local firefox-sailfish-*.rpm
 Firefox itself is then fetched from Flathub, for the user, the first time the
 app is started.
 
+To uninstall: long press on the icon in the app grid, or Harpoon, or
+`devel-su pkcon remove firefox-sailfish`. Firefox itself (the Flatpak) is
+removed too; the profile (bookmarks, passwords, history) is kept, and
+`rm -rf ~/.var/app/org.mozilla.firefox` erases it.
+
 [![Add to Harpoon](add-to-harpoon.png)](https://github.com/JuhaniLehtimaeki/Harpoon)
 
 With [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon), scan this code
@@ -80,7 +85,7 @@ Firefox's own, put in the Sailfish icon shape by `flatpak-runner-icon`
 (downloaded from [solboki/flatpak-runner](https://github.com/solboki/flatpak-runner)
 if absent; without it, the original icon is used). The cloned folder must
 stay in place. Update: `git pull`, then restart Firefox. Removal:
-`./install.sh --desinstaller`.
+`./install.sh --desinstaller` (Firefox goes too, the profile is kept).
 
 ## How it works
 

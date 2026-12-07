@@ -30,7 +30,10 @@ if [ "$1" = "--desinstaller" ]; then
           "$HOME/.local/share/applications/firefox-sailfish-lien.desktop"
     rm -rf "$HOME/.local/share/flatpak/extension/org.mozilla.firefox.systemconfig"
     update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
-    dire "Adaptation retirée. Firefox et son profil sont conservés (flatpak uninstall --user org.mozilla.firefox pour le retirer aussi)." "Adaptation removed. Firefox and its profile are kept (flatpak uninstall --user org.mozilla.firefox to remove it too)."
+    # Firefox itself goes too; its profile is kept
+    flatpak uninstall --user -y --noninteractive org.mozilla.firefox 2>/dev/null || true
+    flatpak uninstall --user -y --noninteractive --unused 2>/dev/null || true
+    dire "Adaptation et Firefox retirés. Le profil (marque-pages, mots de passe, historique) est conservé : rm -rf ~/.var/app/org.mozilla.firefox pour l'effacer." "Adaptation and Firefox removed. The profile (bookmarks, passwords, history) is kept: rm -rf ~/.var/app/org.mozilla.firefox erases it."
     exit 0
 fi
 

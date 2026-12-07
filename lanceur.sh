@@ -4,6 +4,10 @@
 # icon is made on the phone from the one the Flatpak exports: it is not
 # redistributed. Used by install.sh and by the RPM package (at installation,
 # then again once Firefox is there).
+# With the RPM package, the app grid entry is the package's own file in
+# /usr/share/applications (Sailfish then offers to uninstall the app from the
+# grid); the package hands that file to the user so that the icon can be set
+# here. From a clone, it is a file of the user.
 EXEC="${1:?usage: lanceur.sh <command> <link command>}"
 EXEC_LIEN="${2:?usage: lanceur.sh <command> <link command>}"
 APP=org.mozilla.firefox
@@ -12,10 +16,14 @@ case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in fr*) FR=1 ;; *) FR= ;; esac
 dire() { if [ -n "$FR" ]; then echo "$1"; else echo "$2"; fi; }
 
 APPLIS="$HOME/.local/share/applications"
+SYSTEME=/usr/share/applications/firefox-sailfish.desktop
+[ "$EXEC" = /usr/bin/firefox-sailfish ] && [ -w "$SYSTEME" ] || SYSTEME=
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/icons" "$APPLIS"
 if [ ! -d "$HOME/.local/share/flatpak/app/$APP" ]; then
-    # Firefox is not installed yet (RPM package before its first start)
+    # Firefox is not installed yet (RPM package before its first start): the
+    # package's own icon, or the default one
     ICONE=icon-launcher-default
+    [ -z "$SYSTEME" ] || ICONE=firefox-sailfish
 else
     # flatpak-runner-icon (https://github.com/solboki/flatpak-runner) shapes
     # the icon. Any failure here falls back to the icon exported by Flatpak.
@@ -43,10 +51,10 @@ else
         mv -f "$ICONE.tmp.png" "$ICONE"
     fi
 fi
-# written aside then moved: the app grid never reads a half-written file
 # X-Flatpak: solboki's flatpak-runner then does not generate a second
 # launcher for Firefox (ignored by other versions).
-cat > "$APPLIS/.firefox-sailfish.tmp" <<FIN
+principal() {
+    cat <<FIN
 [Desktop Entry]
 Type=Application
 Name=Firefox
@@ -58,7 +66,17 @@ X-Flatpak=$APP
 [X-Sailjail]
 Sandboxing=Disabled
 FIN
-mv -f "$APPLIS/.firefox-sailfish.tmp" "$APPLIS/firefox-sailfish.desktop"
+}
+if [ -n "$SYSTEME" ]; then
+    # rewritten in place (its folder is root's); a launcher left in the user's
+    # folder by an earlier version would hide it
+    principal > "$SYSTEME"
+    rm -f "$APPLIS/firefox-sailfish.desktop"
+else
+    # written aside then moved: the app grid never reads a half-written file
+    principal > "$APPLIS/.firefox-sailfish.tmp"
+    mv -f "$APPLIS/.firefox-sailfish.tmp" "$APPLIS/firefox-sailfish.desktop"
+fi
 cat > "$APPLIS/.firefox-sailfish-lien.tmp" <<FIN
 [Desktop Entry]
 Type=Application
