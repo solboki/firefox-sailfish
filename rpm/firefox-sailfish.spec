@@ -8,7 +8,7 @@ AutoReqProv: no
 
 Name:       firefox-sailfish
 Summary:    Firefox (official Flathub build) adapted to Sailfish OS
-Version:    0.2.0
+Version:    0.2.1
 Release:    1
 License:    MPL-2.0
 URL:        https://github.com/solboki/firefox-sailfish
@@ -44,6 +44,9 @@ chmod -R u=rwX,go=rX $d/profil
 install -m 0644 qml/firefox-sailfish.qml qml/premier.py $d/qml/
 ln -s ../share/%{name}/firefox-sailfish %{buildroot}/usr/bin/firefox-sailfish
 ln -s ../share/%{name}/ouvrir-lien %{buildroot}/usr/bin/firefox-sailfish-lien
+# what package tools show for the installed package (see the file)
+install -D -m 0644 rpm/firefox-sailfish.desktop %{buildroot}/usr/share/applications/firefox-sailfish.desktop
+install -D -m 0644 rpm/firefox-sailfish.png %{buildroot}/usr/share/icons/hicolor/128x128/apps/firefox-sailfish.png
 
 # The launchers are files of the phone's user (uid 100000), not of the
 # package: their icon is made on the phone from Firefox's own, once Firefox
@@ -70,3 +73,5 @@ fi
 /usr/bin/firefox-sailfish
 /usr/bin/firefox-sailfish-lien
 /usr/share/%{name}
+/usr/share/applications/firefox-sailfish.desktop
+/usr/share/icons/hicolor/128x128/apps/firefox-sailfish.png
