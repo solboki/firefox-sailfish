@@ -8,7 +8,7 @@ AutoReqProv: no
 
 Name:       firefox-sailfish
 Summary:    Firefox (official Flathub build) adapted to Sailfish OS
-Version:    0.2.1
+Version:    0.2.2
 Release:    1
 License:    MPL-2.0
 URL:        https://github.com/solboki/firefox-sailfish
@@ -48,15 +48,18 @@ ln -s ../share/%{name}/ouvrir-lien %{buildroot}/usr/bin/firefox-sailfish-lien
 # uninstall the app from the grid, and package tools (Harpoon) show its name
 # and icon. The icon shipped here is used until Firefox is installed.
 install -D -m 0644 rpm/firefox-sailfish.desktop %{buildroot}/usr/share/applications/firefox-sailfish.desktop
-install -D -m 0644 rpm/firefox-sailfish.png %{buildroot}/usr/share/icons/hicolor/128x128/apps/firefox-sailfish.png
+for t in 86 108 128 172 256; do
+    install -D -m 0644 rpm/icones/$t.png %{buildroot}/usr/share/icons/hicolor/${t}x$t/apps/firefox-sailfish.png
+done
 
-# The app grid entry is handed to the phone's user (uid 100000): once Firefox
-# is there, lanceur.sh points it to Firefox's own icon, made on the phone and
-# kept in the user's folder. The hidden launcher for links is the user's file.
+# The app grid entry and its icons are handed to the phone's user (uid
+# 100000): once Firefox is there, lanceur.sh replaces the icons shipped here
+# by Firefox's own, shaped on the phone. The hidden launcher for links is the
+# user's file.
 %post
 u=$(getent passwd 100000 | cut -d: -f1)
 if [ -n "$u" ]; then
-    chown "$u" /usr/share/applications/firefox-sailfish.desktop || :
+    chown "$u" /usr/share/applications/firefox-sailfish.desktop /usr/share/icons/hicolor/*/apps/firefox-sailfish.png || :
     su "$u" -c "sh /usr/share/%{name}/lanceur.sh /usr/bin/firefox-sailfish /usr/bin/firefox-sailfish-lien" >/dev/null 2>&1 || :
 fi
 
@@ -89,4 +92,4 @@ fi
 /usr/bin/firefox-sailfish-lien
 /usr/share/%{name}
 /usr/share/applications/firefox-sailfish.desktop
-/usr/share/icons/hicolor/128x128/apps/firefox-sailfish.png
+/usr/share/icons/hicolor/*/apps/firefox-sailfish.png

@@ -6,8 +6,9 @@
 # then again once Firefox is there).
 # With the RPM package, the app grid entry is the package's own file in
 # /usr/share/applications (Sailfish then offers to uninstall the app from the
-# grid); the package hands that file to the user so that the icon can be set
-# here. From a clone, it is a file of the user.
+# grid), with icons in /usr/share/icons; the package hands those files to the
+# user so that the icons can be replaced here. From a clone, the entry and
+# its icon are files of the user.
 EXEC="${1:?usage: lanceur.sh <command> <link command>}"
 EXEC_LIEN="${2:?usage: lanceur.sh <command> <link command>}"
 APP=org.mozilla.firefox
@@ -43,7 +44,18 @@ else
         fi
         rm -f "$TMP"
     fi
-    if [ -z "$OUTIL" ] || ! "$OUTIL" "$APP" "$ICONE.tmp.png" >/dev/null 2>&1 || [ ! -s "$ICONE.tmp.png" ]; then
+    if [ -n "$SYSTEME" ]; then
+        # The package's icons, rewritten in place, one size at a time. The
+        # entry keeps its icon name: Lipstick only reloads the icon of a
+        # changed entry when it finds it by name in the system's folders.
+        ICONE=firefox-sailfish
+        TMP="$HOME/.local/share/icons/.firefox-sailfish.tmp.png"
+        for f in /usr/share/icons/hicolor/*/apps/firefox-sailfish.png; do
+            t=${f#/usr/share/icons/hicolor/}; t=${t%%x*}
+            [ -w "$f" ] && [ -n "$OUTIL" ] && "$OUTIL" -s "$t" "$APP" "$TMP" >/dev/null 2>&1 && [ -s "$TMP" ] && cat "$TMP" > "$f"
+        done
+        rm -f "$TMP" "$HOME/.local/share/icons/firefox-sailfish.png"
+    elif [ -z "$OUTIL" ] || ! "$OUTIL" "$APP" "$ICONE.tmp.png" >/dev/null 2>&1 || [ ! -s "$ICONE.tmp.png" ]; then
         rm -f "$ICONE.tmp.png"
         dire "Icône au style Sailfish non générée : l'icône d'origine de Firefox est utilisée." "Sailfish-style icon not generated: Firefox's original icon is used." >&2
         ICONE="$HOME/.local/share/flatpak/exports/share/icons/hicolor/128x128/apps/$APP.png"
@@ -68,8 +80,9 @@ Sandboxing=Disabled
 FIN
 }
 if [ -n "$SYSTEME" ]; then
-    # rewritten in place (its folder is root's); a launcher left in the user's
-    # folder by an earlier version would hide it
+    # rewritten in place (its folder is root's), after the icons: this is
+    # what makes Lipstick reload them; a launcher left in the user's folder
+    # by an earlier version would hide it
     principal > "$SYSTEME"
     rm -f "$APPLIS/firefox-sailfish.desktop"
 else
