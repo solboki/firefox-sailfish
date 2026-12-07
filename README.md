@@ -30,6 +30,10 @@ trademark of the Mozilla Foundation.
   by the relay, to keep its frame rate, and the screen stays on while it plays.
 - **Opening links**: Sailfish offers Firefox among the browsers; a link opens
   in a new tab when Firefox is already running.
+- **Links to other applications**: `tel:`, `mailto:` and app links (Android
+  apps included, for instance the return to an app after signing in on a web
+  page) are handed to Sailfish; a page that opens one by itself is confirmed
+  first.
 
 ## Requirements
 

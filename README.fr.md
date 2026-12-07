@@ -31,6 +31,10 @@ la Fondation Mozilla.
   cadence, et l'écran reste allumé pendant la lecture.
 - **Ouverture des liens** : Firefox est proposé par Sailfish parmi les
   navigateurs ; un lien s'ouvre dans un nouvel onglet si Firefox tourne déjà.
+- **Liens vers d'autres applications** : `tel:`, `mailto:` et les liens
+  d'applications (Android comprises, par exemple le retour vers une application
+  après une connexion sur une page web) sont remis à Sailfish ; une page qui en
+  ouvre un d'elle-même demande d'abord confirmation.
 
 ## Prérequis
 

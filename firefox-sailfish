@@ -42,12 +42,15 @@ i=0
 while [ ! -S "$RUN/$NOM" ] && [ $i -lt 100 ]; do i=$((i+1)); sleep 0.05; done
 wait $PREPARATION
 
+# org.sailfishos.fileservice: Sailfish's opening service, for the links meant
+# for other applications (profil/sailfish.js).
 # MOZ_DISABLE_WAYLAND_PROXY: after a few crashes Firefox inserts its own Wayland
 # proxy, which cannot reach the relay from the sandbox; Firefox then refuses
 # to start at all ("we don't have any display").
 WAYLAND_DISPLAY="$NOM" flatpak run --user \
     --filesystem=/system:ro --filesystem=/vendor:ro --filesystem=/apex:ro \
     --device=all \
+    --talk-name=org.sailfishos.fileservice \
     --env=MOZ_ENABLE_WAYLAND=1 \
     --env=MOZ_DISABLE_WAYLAND_PROXY=1 \
     --env=HYBRIS_EGLPLATFORM_DIR=$EXT/lib64/libhybris \

@@ -612,3 +612,104 @@ if (!window.sailfishT) {
     true
   );
 })();
+
+/* Links meant for another application (tel:, whatsapp:, the return to an
+   Android app after signing in on a web page, intent: addresses...).
+   Firefox hands them to the desktop portal, which Sailfish does not have:
+   nothing happened. They go to Sailfish's own opening service instead, which
+   also knows the Android apps; the launcher opens the D-Bus access. */
+(function () {
+  const t = window.sailfishT;
+  const proto = ChromeUtils.importESModule("resource://gre/modules/ContentDispatchChooser.sys.mjs")
+    .nsContentDispatchChooser.prototype;
+  if (proto.sailfishOrigine) {
+    return; // once for all windows
+  }
+  const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
+
+  // Calls org.sailfishos.fileservice through gdbus (present in the Flatpak
+  // runtime) and returns what it prints, or null on failure.
+  async function service(methode, adresse) {
+    const p = await Subprocess.call({
+      command: "/usr/bin/gdbus",
+      arguments: [
+        "call", "--session", "--dest", "org.sailfishos.fileservice", "--object-path", "/",
+        "--method", "org.sailfishos.fileservice." + methode,
+        // quoted: gdbus reads its arguments as GVariant text
+        '"' + adresse.replace(/[\\"]/g, "\\$&") + '"',
+      ],
+    });
+    let sortie = "";
+    for (let lu = await p.stdout.readString(); lu; lu = await p.stdout.readString()) {
+      sortie += lu;
+    }
+    return (await p.wait()).exitCode == 0 ? sortie : null;
+  }
+
+  // intent://host/path#Intent;scheme=x;S.browser_fallback_url=...;end is
+  // Android's own form: x://host/path, and a page to show if no app takes it.
+  function pourSysteme(uri) {
+    if (uri.scheme != "intent") {
+      return { adresse: uri.spec };
+    }
+    const [debut, reste = ""] = uri.spec.split("#Intent;");
+    const reglages = {};
+    for (const morceau of reste.split(";")) {
+      const i = morceau.indexOf("=");
+      if (i > 0) {
+        try {
+          reglages[morceau.slice(0, i)] = decodeURIComponent(morceau.slice(i + 1));
+        } catch (e) {}
+      }
+    }
+    const secours = reglages["S.browser_fallback_url"];
+    return {
+      adresse: /^[a-z][a-z0-9+.-]*$/i.test(reglages.scheme || "")
+        ? reglages.scheme + debut.slice("intent".length)
+        : null,
+      secours: /^https?:\/\//i.test(secours || "") ? secours : null,
+    };
+  }
+
+  async function confirmer(contexte, uri) {
+    const P = Services.prompt;
+    const texte = uri.spec.length > 90 ? uri.spec.slice(0, 90) + "…" : uri.spec;
+    const reponse = await P.asyncConfirmEx(
+      contexte, contexte ? P.MODAL_TYPE_TAB : P.MODAL_TYPE_WINDOW,
+      null, t("Ouvrir ce lien dans une autre application ?") + "\n\n" + texte,
+      P.BUTTON_TITLE_IS_STRING * P.BUTTON_POS_0 + P.BUTTON_TITLE_CANCEL * P.BUTTON_POS_1,
+      t("Ouvrir"), null, null, null, false
+    );
+    return reponse.QueryInterface(Ci.nsIPropertyBag2).get("buttonNumClicked") == 0;
+  }
+
+  proto.sailfishOrigine = proto.handleURI;
+  proto.handleURI = async function (gestionnaire, uri, auteur, contexte, externe, geste) {
+    try {
+      // left to Firefox: a web site chosen as handler (web mail...), and
+      // links coming from outside, which the system has just handed to us
+      const web =
+        gestionnaire.preferredAction == Ci.nsIHandlerInfo.useHelperApp &&
+        gestionnaire.preferredApplicationHandler instanceof Ci.nsIWebHandlerApp;
+      if (!web && !externe) {
+        const { adresse, secours } = pourSysteme(uri);
+        if (adresse && /true/.test(await service("checkUrlSupported", adresse))) {
+          // a tap on a link is enough; a page acting alone has to be confirmed
+          if (geste || (await confirmer(contexte, uri))) {
+            await service("openUrl", adresse);
+          }
+          return;
+        }
+        if (secours && contexte) {
+          contexte.loadURI(Services.io.newURI(secours), {
+            triggeringPrincipal: auteur || Services.scriptSecurityManager.createNullPrincipal({}),
+          });
+          return;
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    return proto.sailfishOrigine.apply(this, arguments);
+  };
+})();
