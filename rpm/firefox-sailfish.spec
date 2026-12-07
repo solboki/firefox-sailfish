@@ -8,7 +8,7 @@ AutoReqProv: no
 
 Name:       firefox-sailfish
 Summary:    Firefox (official Flathub build) adapted to Sailfish OS
-Version:    0.1.0
+Version:    0.2.0
 Release:    1
 License:    MPL-2.0
 URL:        https://github.com/solboki/firefox-sailfish
