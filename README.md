@@ -45,10 +45,19 @@ trademark of the Mozilla Foundation.
 ## Installation
 
 Either with the RPM package of the
-[latest release](https://github.com/solboki/firefox-sailfish/releases/latest)
-(`devel-su pkcon install-local firefox-sailfish-*.rpm`, once the repository
-above is enabled): Firefox itself is then fetched from Flathub, for the user,
-the first time the app is started.
+[latest release](https://github.com/solboki/firefox-sailfish/releases/latest).
+The repository above is enabled once (first line); `flatpak`,
+`flatpak-runner` and the other dependencies are then installed with the
+package:
+
+```sh
+devel-su ssu ar rinigus-flatpak https://repo.sailfishos.org/obs/home:/rinigus:/flatpak/sailfish_latest_aarch64/
+devel-su pkcon refresh
+devel-su pkcon install-local firefox-sailfish-*.rpm
+```
+
+Firefox itself is then fetched from Flathub, for the user, the first time the
+app is started.
 
 [![Add to Harpoon](add-to-harpoon.png)](https://github.com/JuhaniLehtimaeki/Harpoon)
 

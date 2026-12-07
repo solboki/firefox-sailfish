@@ -46,10 +46,19 @@ la Fondation Mozilla.
 ## Installation
 
 Soit avec le paquet RPM de la
-[dernière version](https://github.com/solboki/firefox-sailfish/releases/latest)
-(`devel-su pkcon install-local firefox-sailfish-*.rpm`, une fois le dépôt
-ci-dessus activé) : Firefox lui-même est alors récupéré sur Flathub, pour
-l'utilisateur, au premier démarrage.
+[dernière version](https://github.com/solboki/firefox-sailfish/releases/latest).
+Le dépôt ci-dessus s'active une fois (première ligne) ; `flatpak`,
+`flatpak-runner` et les autres dépendances sont ensuite installés avec le
+paquet :
+
+```sh
+devel-su ssu ar rinigus-flatpak https://repo.sailfishos.org/obs/home:/rinigus:/flatpak/sailfish_latest_aarch64/
+devel-su pkcon refresh
+devel-su pkcon install-local firefox-sailfish-*.rpm
+```
+
+Firefox lui-même est alors récupéré sur Flathub, pour l'utilisateur, au
+premier démarrage.
 
 [![Ajouter à Harpoon](add-to-harpoon.png)](https://github.com/JuhaniLehtimaeki/Harpoon)
 
