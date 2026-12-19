@@ -37,7 +37,7 @@
   --chrome-content-separator-color: transparent !important;
   --tabpanel-background-color: var(--sf-fond) !important;
 
-  font-family: "Sail Sans Pro", "Source Sans Pro", sans-serif !important;
+  font-family: "Sail Sans Pro Light", "Sail Sans Pro", "Source Sans Pro", sans-serif !important;
 }
 
 /* the window must fit the screen width */
@@ -188,13 +188,20 @@ panel, menupopup {
   --menu-panel-width: auto !important;
   --menu-panel-width-wide: auto !important;
   margin: 0 !important;
-  font-family: "Sail Sans Pro", "Source Sans Pro", sans-serif !important;
+  font-family: "Sail Sans Pro Light", "Sail Sans Pro", "Source Sans Pro", sans-serif !important;
 }
 panelmultiview, panelview, .panel-viewcontainer, .panel-viewstack {
   min-width: 0 !important;
   max-width: 100vw !important;
 }
 panelview { width: auto !important; min-width: 180px !important; }
+/* Popups of extensions: as wide as the screen (see sailfish.js), like a
+   Sailfish menu, instead of Firefox's desktop size of up to 800 px. */
+.webextension-popup-stack, .webextension-popup-browser {
+  width: min(100vw, 400px) !important;
+  min-width: 0 !important;
+  max-width: 100vw !important;
+}
 .panel-subview-body { padding: 0 !important; }
 .subviewbutton, menuitem, menu {
   min-height: 44px !important;
@@ -364,7 +371,7 @@ panel toolbarseparator { margin: 0 !important; }
 #notification-popup, #notification-popup popupnotification,
 #notification-popup label, #notification-popup description,
 #notification-popup button, #notification-popup input, #notification-popup checkbox {
-  font-family: "Sail Sans Pro", "Source Sans Pro", sans-serif !important;
+  font-family: "Sail Sans Pro Light", "Sail Sans Pro", "Source Sans Pro", sans-serif !important;
   font-size: 13px !important;
   font-weight: 300 !important;
 }

@@ -21,7 +21,8 @@ la Fondation Mozilla.
 - **Barres configurables** : appui long sur la barre pour choisir et ordonner
   les boutons de la barre principale et d'une barre supplémentaire escamotable
   (glisser vers le haut sur la barre), dont un bouton « Traduire ». Les boutons des extensions y sont
-  proposés aussi : un nouveau bouton va dans la barre supplémentaire.
+  proposés aussi : un nouveau bouton va dans la barre supplémentaire, et son
+  panneau prend la largeur de l'écran.
 - **Démarrage** : Sailfish ne laisse jamais Firefox se fermer de lui-même, si
   bien que chaque démarrage affichait la page « restaurer la session ? ». Le
   choix fait dans les paramètres de Firefox (Général, Démarrage, « Ouvrir les

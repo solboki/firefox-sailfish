@@ -21,7 +21,7 @@ trademark of the Mozilla Foundation.
 - **Configurable bars**: long press on the bar to choose and order the buttons
   of the main bar and of an extra pull-up bar (swipe up on the bar), including
   a "Translate page" button. The buttons of extensions are offered there too:
-  a new one goes to the extra bar.
+  a new one goes to the extra bar, and its popup is as wide as the screen.
 - **Start**: Sailfish never lets Firefox quit by itself, so every start used
   to show the "restore the session?" page. The choice made in Firefox's
   settings (General, Startup, "Open previous windows and tabs") decides

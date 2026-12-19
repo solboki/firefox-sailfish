@@ -303,6 +303,18 @@ if (!window.sailfishT) {
   // which carry the extension's panel and badge.
   const EXT_ZONE = "sailfish-barre2-ext";
   const EXT_VUES = "sailfish.extensions.vues";
+  // Popups of extensions: Firefox sizes them to their content, up to 800 px,
+  // wider than the screen. Declared "fixed width" (what Firefox does for a
+  // popup shown inside its overflow menu), they take the width given by
+  // userChrome.css and only their height follows the content.
+  try {
+    const { BasePopup } = ChromeUtils.importESModule("resource:///modules/ExtensionPopups.sys.mjs");
+    if (!Object.getOwnPropertyDescriptor(BasePopup.prototype, "fixedWidth")) {
+      Object.defineProperty(BasePopup.prototype, "fixedWidth", { get: () => true, set() {}, configurable: true });
+    }
+  } catch (e) {
+    console.error("sailfish: extension popups", e);
+  }
   // (our own extension's button stays in Firefox's panel: the "Landscape
   // video" button stands for it)
   const estExt = id => id.endsWith("-browser-action") && !id.startsWith("paysage_firefox-sailfish");
