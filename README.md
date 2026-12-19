@@ -16,11 +16,16 @@ trademark of the Mozilla Foundation.
   virtual keyboard (Maliit) work, with word suggestions, menus react to taps, the window thumbnail
   shows in the app switcher.
 - **Sailfish-styled mobile interface**: single bar at the bottom, colours of
-  the current ambience, Sail Sans font, compact menu, "See more" panel,
+  the current ambience (followed when it changes), Sail Sans font, compact menu, "See more" panel,
   scaled-down internal pages.
 - **Configurable bars**: long press on the bar to choose and order the buttons
   of the main bar and of an extra pull-up bar (swipe up on the bar), including
-  a "Translate page" button.
+  a "Translate page" button. The buttons of extensions are offered there too:
+  a new one goes to the extra bar.
+- **Start**: Sailfish never lets Firefox quit by itself, so every start used
+  to show the "restore the session?" page. The choice made in Firefox's
+  settings (General, Startup, "Open previous windows and tabs") decides
+  instead: the tabs come back without asking, or the home page opens.
 - **Landscape mode**: Sailfish does not rotate Firefox's window, so the relay
   does it: the interface, keyboard included, follows the way the phone is
   held (unless Sailfish's orientation lock is set), a "Landscape / portrait"
@@ -102,6 +107,7 @@ stay in place. Update: `git pull`, then restart Firefox. Removal:
 | `ouvrir-lien` | opening a link from Sailfish |
 | `preparer.sh`, `lanceur.sh`, `qml/`, `rpm/` | per-user installation (Firefox from Flathub, launchers), first-start screen and spec of the RPM package |
 | `suivi_volume.py` | makes Firefox's sound follow the Sailfish media volume (volume keys) |
+| `suivi_ambiance.py` | makes Firefox's colours follow a change of ambience |
 | `marionette.py`, `appui`, `ecouteurs.js`, `mesure_cadence.py` | diagnostic tools |
 
 The display scale is computed from the screen width (375-point wide page);

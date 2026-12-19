@@ -91,13 +91,11 @@ def associations():
         f.writelines(sortie)
 
 
-def main():
-    try:
-        associations()
-    except Exception as e:
-        print("firefox-sailfish : associations de liens non mises à jour :", repr(e), file=sys.stderr)
+def couleurs():
+    """(dark scheme?, content of ambiance.css) for the current ambience."""
     sombre = dconf("/desktop/jolla/theme/color_scheme", "0") == "0"  # light text on a dark background
-    ambiance = """:root {
+    return sombre, """/* sombre: %d */
+:root {
   --sf-fond: %s;
   --sf-primaire: %s;
   --sf-secondaire: %s;
@@ -105,12 +103,50 @@ def main():
   --sf-surbrillance-secondaire: %s;
 }
 """ % (
+        1 if sombre else 0,
         "#000000" if sombre else "#ffffff",
         couleur("primary", "#ffffff" if sombre else "#000000"),
         couleur("secondary", "#bababa" if sombre else "#444444"),
         couleur("highlight", "#7fdfff"),
         couleur("secondaryHighlight", "#5fa7bf"),
     )
+
+
+def ecrire_ambiance():
+    """Only the colours, for an ambience changed while Firefox runs
+    (suivi_ambiance.py); profil/sailfish.js applies them."""
+    ambiance = couleurs()[1]
+    for profil in glob.glob(PROFILS):
+        chemin = os.path.join(profil, "chrome", "ambiance.css")
+        try:
+            if open(chemin).read() == ambiance:
+                continue
+        except OSError:
+            pass
+        with open(chemin + ".tmp", "w") as f:
+            f.write(ambiance)
+        os.replace(chemin + ".tmp", chemin)
+
+
+def reprise_session():
+    """True when the user asked Firefox to reopen the previous tabs (Settings,
+    General, Startup: browser.startup.page is 3)."""
+    for profil in glob.glob(PROFILS):
+        try:
+            for ligne in open(os.path.join(profil, "prefs.js"), errors="replace"):
+                if ligne.startswith('user_pref("browser.startup.page"'):
+                    return ligne.split(",", 1)[1].strip().startswith("3")
+        except OSError:
+            pass
+    return False
+
+
+def main():
+    try:
+        associations()
+    except Exception as e:
+        print("firefox-sailfish : associations de liens non mises à jour :", repr(e), file=sys.stderr)
+    sombre, ambiance = couleurs()
     prefs = {
         "layout.css.devPixelsPerPx": echelle(),
         "toolkit.legacyUserProfileCustomizations.stylesheets": True,
@@ -133,6 +169,13 @@ def main():
         # that cannot open here: it then never starts again ("we don't have any
         # display"). -1 turns that dialog off.
         "toolkit.startup.max_resumed_crashes": -1,
+        # Sailfish never lets Firefox quit by itself (closed window, phone
+        # switched off): every start looked like a crash and showed the
+        # "restore the session?" page. The choice made in the settings decides
+        # instead: the previous tabs come back without asking, or the home
+        # page opens.
+        "browser.sessionstore.max_resumed_crashes": -1,
+        "browser.sessionstore.resume_from_crash": reprise_session(),
         # Picture-in-picture needs a second, floating window: Sailfish has none.
         "media.videocontrols.picture-in-picture.enabled": False,
         "media.videocontrols.picture-in-picture.video-toggle.enabled": False,

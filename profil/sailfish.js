@@ -296,7 +296,47 @@ if (!window.sailfishT) {
     onglets: [t("Liste des onglets"), B + "tab.svg", "alltabs-button"],
   };
   const DEFAUT1 = ["retour", "adresse", "recharger", "nouvelOnglet", "onglets"];
-  const catalogue = quelle => (quelle == 1 ? { ...NATIFS, ...ACTIONS } : ACTIONS);
+  // Buttons of the extensions: Firefox puts them in the main bar by itself.
+  // They are offered in the chooser like the other buttons, for both bars;
+  // a new one goes to the extra bar. In the extra bar they live in a small
+  // toolbar of their own (EXT_ZONE): they must stay Firefox's real buttons,
+  // which carry the extension's panel and badge.
+  const EXT_ZONE = "sailfish-barre2-ext";
+  const EXT_VUES = "sailfish.extensions.vues";
+  // (our own extension's button stays in Firefox's panel: the "Landscape
+  // video" button stands for it)
+  const estExt = id => id.endsWith("-browser-action") && !id.startsWith("paysage_firefox-sailfish");
+  function widgetsExt() {
+    const ids = new Set();
+    for (const zone of ["nav-bar", CustomizableUI.AREA_ADDONS, EXT_ZONE, CustomizableUI.AREA_FIXED_OVERFLOW_PANEL]) {
+      try {
+        CustomizableUI.getWidgetIdsInArea(zone).filter(estExt).forEach(w => ids.add(w));
+      } catch (e) {}
+    }
+    try {
+      CustomizableUI.getUnusedWidgets(gNavToolbox.palette).map(w => w.id).filter(estExt).forEach(w => ids.add(w));
+    } catch (e) {}
+    return [...ids];
+  }
+  function entreesExt() {
+    const entrees = {};
+    for (const w of widgetsExt()) {
+      let nom = w;
+      let icone = "chrome://mozapps/skin/extensions/extension.svg";
+      try {
+        const info = CustomizableUI.getWidget(w);
+        nom = info.label || w;
+        const noeud = info.forWindow(window).node;
+        const image = noeud && /url\("?([^")]+)"?\)/.exec(getComputedStyle(noeud).getPropertyValue("--webextension-toolbar-image"));
+        if (image) {
+          icone = image[1];
+        }
+      } catch (e) {}
+      entrees[w] = [nom, icone, null];
+    }
+    return entrees;
+  }
+  const catalogue = quelle => ({ ...(quelle == 1 ? NATIFS : {}), ...ACTIONS, ...entreesExt() });
   const DEFAUT = [
     "avancer", "accueil", "fermer", "marquer", "chercher", "lecture", "traduire", "pivoter", "paysage", "ordinateur",
     "zoomMoins", "zoomPlus", "historique", "telechargements", "capture", "parametres",
@@ -320,12 +360,8 @@ if (!window.sailfishT) {
     Services.prefs.setStringPref(PREFS[quelle], JSON.stringify(liste));
     if (quelle == 1) {
       appliquerBarre1();
-    } else {
-      // every window follows
-      for (const f of Services.wm.getEnumerator("navigator:browser")) {
-        f.sailfishBarre2Reconstruire?.();
-      }
     }
+    placerExtensions();
   }
 
   // --- main bar -----------------------------------------------------------
@@ -337,7 +373,7 @@ if (!window.sailfishT) {
       console.error("sailfish.js", id, e);
     }
   };
-  const widget = id => (id in NATIFS ? NATIFS[id][2] : "sailfish-w-" + id);
+  const widget = id => (id in NATIFS ? NATIFS[id][2] : estExt(id) ? id : "sailfish-w-" + id);
   for (const [id, [nom, icone]] of Object.entries(ACTIONS)) {
     try {
       if (CustomizableUI.getWidget("sailfish-w-" + id)?.provider != CustomizableUI.PROVIDER_API) {
@@ -366,7 +402,8 @@ if (!window.sailfishT) {
   function appliquerBarre1() {
     const voulus = choisis(1).map(widget);
     for (const w of CustomizableUI.getWidgetIdsInArea("nav-bar")) {
-      if (!voulus.includes(w) && CustomizableUI.isWidgetRemovable(w)) {
+      // (the extensions' buttons are moved by placerExtensions)
+      if (!voulus.includes(w) && !estExt(w) && CustomizableUI.isWidgetRemovable(w)) {
         CustomizableUI.removeWidgetFromArea(w);
       }
     }
@@ -402,11 +439,34 @@ if (!window.sailfishT) {
   barre2.hidden = true;
   barre.before(barre2);
 
+  // the extensions' buttons of the extra bar, at the place of the first one
+  try {
+    CustomizableUI.registerArea(EXT_ZONE, { type: CustomizableUI.TYPE_TOOLBAR, defaultPlacements: [] });
+  } catch (e) {} // another window did it
+  const zoneExt = xul("toolbar", { id: EXT_ZONE, customizable: "true", mode: "icons", context: "" }, barre2);
+  try {
+    CustomizableUI.registerToolbarNode(zoneExt);
+  } catch (e) {
+    console.error("sailfish.js", "zone des extensions", e);
+  }
+
   function reconstruire() {
-    barre2.replaceChildren();
+    for (const b of [...barre2.children]) {
+      if (b != zoneExt) {
+        b.remove();
+      }
+    }
+    let avantZone = true;
+    let nombre = 0;
     for (const id of choisis()) {
+      nombre++;
+      if (estExt(id)) {
+        avantZone = false;
+        continue;
+      }
       const [nom, icone, action] = ACTIONS[id];
-      const b = xul("toolbarbutton", { class: "sailfish-barre2-bouton", image: icone, tooltiptext: nom, "aria-label": nom }, barre2);
+      const b = xul("toolbarbutton", { class: "sailfish-barre2-bouton", image: icone, tooltiptext: nom, "aria-label": nom });
+      avantZone ? zoneExt.before(b) : barre2.appendChild(b);
       b.addEventListener("command", () => {
         try {
           action();
@@ -415,12 +475,75 @@ if (!window.sailfishT) {
         }
       });
     }
-    if (!barre2.childElementCount) {
+    if (!nombre) {
       xul("label", { id: "sailfish-barre2-vide", value: t("Appui long pour choisir des boutons") }, barre2);
     }
   }
   window.sailfishBarre2Reconstruire = reconstruire;
   reconstruire();
+
+  // Where each extension's button goes: the main bar or the extra bar if it
+  // was chosen there, otherwise Firefox's extensions panel, out of sight.
+  let placement = false;
+  function placerExtensions() {
+    if (placement) {
+      return;
+    }
+    placement = true;
+    try {
+      const tous = widgetsExt();
+      let vues = [];
+      try {
+        vues = JSON.parse(Services.prefs.getStringPref(EXT_VUES, "[]"));
+      } catch (e) {}
+      const nouvelles = tous.filter(w => !vues.includes(w));
+      if (nouvelles.length) {
+        const deja = choisis(1).concat(choisis(2));
+        Services.prefs.setStringPref(PREFS[2], JSON.stringify(choisis(2).concat(nouvelles.filter(w => !deja.includes(w)))));
+        Services.prefs.setStringPref(EXT_VUES, JSON.stringify(vues.concat(nouvelles)));
+      }
+      const b1 = choisis(1);
+      const b2 = choisis(2).filter(w => estExt(w) && !b1.includes(w));
+      for (const w of tous) {
+        if (b1.includes(w)) {
+          continue; // placed by appliquerBarre1
+        }
+        const rang = b2.indexOf(w);
+        try {
+          if (rang >= 0) {
+            CustomizableUI.addWidgetToArea(w, EXT_ZONE, rang);
+          } else {
+            CustomizableUI.addWidgetToArea(w, CustomizableUI.AREA_ADDONS);
+          }
+        } catch (e) {
+          console.error("sailfish.js", "placement", w, e);
+        }
+      }
+      if (b1.some(estExt)) {
+        appliquerBarre1();
+      }
+      // every window follows
+      for (const f of Services.wm.getEnumerator("navigator:browser")) {
+        f.sailfishBarre2Reconstruire?.();
+      }
+    } catch (e) {
+      console.error("sailfish.js", e);
+    } finally {
+      placement = false;
+    }
+  }
+  // extensions create their buttons after the window, and at any time later
+  let attente = null;
+  const bientot = id => {
+    if (estExt(id) && !placement) {
+      clearTimeout(attente);
+      attente = setTimeout(placerExtensions, 300);
+    }
+  };
+  const ecoute = { onWidgetAfterCreation: bientot, onWidgetAdded: bientot, onWidgetDestroyed: bientot };
+  CustomizableUI.addListener(ecoute);
+  window.addEventListener("unload", () => CustomizableUI.removeListener(ecoute), { once: true });
+  attente = setTimeout(placerExtensions, 300);
 
   const montrer = oui => {
     barre2.hidden = !oui;
@@ -543,6 +666,11 @@ if (!window.sailfishT) {
         principal.addEventListener("command", () => {
           const c = choisis(quelle);
           present ? c.splice(rang, 1) : c.push(id);
+          if (!present && estExt(id)) {
+            // an extension's button is in one bar only
+            const autre = quelle == 1 ? 2 : 1;
+            Services.prefs.setStringPref(PREFS[autre], JSON.stringify(choisis(autre).filter(x => x != id)));
+          }
           enregistrer(quelle, c);
           remplir();
         });
@@ -712,4 +840,35 @@ if (!window.sailfishT) {
     }
     return proto.sailfishOrigine.apply(this, arguments);
   };
+})();
+
+/* The ambience can change while Firefox runs: the launcher keeps
+   ambiance.css up to date (suivi_ambiance.py), and its variables are copied
+   here onto the window, where they take precedence over the style sheet
+   loaded at start. */
+(function () {
+  let dernier = null;
+  async function suivre() {
+    try {
+      const texte = await (await fetch("resource://sailfish/ambiance.css?" + Date.now())).text();
+      if (texte == dernier) {
+        return;
+      }
+      const premier = dernier === null;
+      dernier = texte;
+      if (premier) {
+        return; // what the style sheet already says
+      }
+      for (const [, nom, valeur] of texte.matchAll(/(--sf-[a-z-]+):\s*([^;]+);/g)) {
+        document.documentElement.style.setProperty(nom, valeur.trim());
+      }
+      const sombre = /sombre:\s*([01])/.exec(texte);
+      if (sombre) {
+        Services.prefs.setIntPref("ui.systemUsesDarkTheme", Number(sombre[1]));
+      }
+    } catch (e) {}
+  }
+  suivre();
+  const horloge = setInterval(suivre, 3000);
+  window.addEventListener("unload", () => clearInterval(horloge), { once: true });
 })();

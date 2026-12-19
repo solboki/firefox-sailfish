@@ -37,7 +37,10 @@ RELAIS=$!
 # onto them, so that the volume keys work.
 python3 "$ICI/suivi_volume.py" &
 VOLUME=$!
-trap 'kill $RELAIS $VOLUME 2>/dev/null; rm -f "$RUN/$NOM"' EXIT INT TERM
+# The ambience can change while Firefox runs: its colours follow.
+python3 "$ICI/suivi_ambiance.py" &
+AMBIANCE=$!
+trap 'kill $RELAIS $VOLUME $AMBIANCE 2>/dev/null; rm -f "$RUN/$NOM"' EXIT INT TERM
 i=0
 while [ ! -S "$RUN/$NOM" ] && [ $i -lt 100 ]; do i=$((i+1)); sleep 0.05; done
 wait $PREPARATION

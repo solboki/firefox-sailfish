@@ -20,7 +20,13 @@ la Fondation Mozilla.
   davantage », pages internes réduites.
 - **Barres configurables** : appui long sur la barre pour choisir et ordonner
   les boutons de la barre principale et d'une barre supplémentaire escamotable
-  (glisser vers le haut sur la barre), dont un bouton « Traduire ».
+  (glisser vers le haut sur la barre), dont un bouton « Traduire ». Les boutons des extensions y sont
+  proposés aussi : un nouveau bouton va dans la barre supplémentaire.
+- **Démarrage** : Sailfish ne laisse jamais Firefox se fermer de lui-même, si
+  bien que chaque démarrage affichait la page « restaurer la session ? ». Le
+  choix fait dans les paramètres de Firefox (Général, Démarrage, « Ouvrir les
+  fenêtres et onglets précédents ») décide à la place : les onglets reviennent
+  sans question, ou la page d'accueil s'ouvre.
 - **Mode paysage** : Sailfish ne fait pas pivoter la fenêtre de Firefox, le
   relais s'en charge : l'interface, clavier compris, suit la tenue du
   téléphone (sauf si le verrouillage d'orientation de Sailfish est actif), un
@@ -104,6 +110,7 @@ Retrait : `./install.sh --desinstaller` (Firefox part aussi, le profil est conse
 | `ouvrir-lien` | ouverture d'un lien par Sailfish |
 | `preparer.sh`, `lanceur.sh`, `qml/`, `rpm/` | installation par utilisateur (Firefox depuis Flathub, lanceurs), écran de premier démarrage et spec du paquet RPM |
 | `suivi_volume.py` | fait suivre au son de Firefox le volume des médias de Sailfish (touches de volume) |
+| `suivi_ambiance.py` | fait suivre aux couleurs de Firefox un changement d'ambiance |
 | `marionette.py`, `appui`, `ecouteurs.js`, `mesure_cadence.py` | outils de diagnostic |
 
 L'échelle d'affichage est calculée d'après la largeur de l'écran (page de

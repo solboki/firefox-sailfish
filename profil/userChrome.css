@@ -4,7 +4,7 @@
 @import url("ambiance.css");
 
 :root {
-  --sf-fond-barre: color-mix(in srgb, var(--sf-surbrillance) 10%, var(--sf-fond));
+  --sf-fond-barre: color-mix(in srgb, var(--sf-surbrillance) 24%, var(--sf-fond));
   --sf-fond-champ: color-mix(in srgb, var(--sf-primaire) 10%, transparent);
   --sf-appui: color-mix(in srgb, var(--sf-surbrillance) 30%, transparent);
   --sf-taille-bouton: 38px;
@@ -327,6 +327,22 @@ panel toolbarseparator { margin: 0 !important; }
 .sailfish-barre2-bouton > .toolbarbutton-icon { width: 20px; height: 20px; }
 .sailfish-barre2-bouton > .toolbarbutton-text { display: none; }
 .sailfish-barre2-bouton:active { background: var(--sf-appui); color: var(--sf-surbrillance); }
+/* the extensions' buttons of the extra bar (Firefox's own buttons) */
+#sailfish-barre2-ext, #sailfish-barre2-ext toolbaritem {
+  appearance: none; background: transparent !important; border: none; box-shadow: none;
+  flex: 0 0 auto; min-height: 0; padding: 0; margin: 0;
+}
+#sailfish-barre2-ext:empty { display: none; }
+#sailfish-barre2-ext toolbarbutton {
+  appearance: none;
+  width: 48px; height: 44px;
+  margin: 0 2px; padding: 0;
+  border-radius: 22px;
+  justify-content: center;
+}
+#sailfish-barre2-ext toolbarbutton:is(:active, [open]) { background: var(--sf-appui) !important; }
+#sailfish-barre2-ext :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) { width: 20px; height: 20px; padding: 0 !important; background: transparent !important; }
+#sailfish-barre2-ext .toolbarbutton-text { display: none; }
 #sailfish-annonce {
   margin: 0; padding: 8px 20px;
   background: color-mix(in srgb, var(--sf-surbrillance) 24%, var(--sf-fond));
