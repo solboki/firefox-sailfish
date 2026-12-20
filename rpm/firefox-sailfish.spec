@@ -57,9 +57,6 @@ install -D -m 0644 rpm/firefox-sailfish-doublon.path %{buildroot}/usr/lib/system
 install -d %{buildroot}/usr/lib/systemd/user/user-session.target.wants
 ln -s ../firefox-sailfish-doublon.path %{buildroot}/usr/lib/systemd/user/user-session.target.wants/firefox-sailfish-doublon.path
 install -D -m 0644 rpm/firefox-sailfish.tmpfiles %{buildroot}/usr/lib/tmpfiles.d/firefox-sailfish.conf
-/usr/lib/systemd/user/firefox-sailfish-doublon.service
-/usr/lib/systemd/user/firefox-sailfish-doublon.path
-/usr/lib/systemd/user/user-session.target.wants/firefox-sailfish-doublon.path
 ln -s ../share/%{name}/firefox-sailfish %{buildroot}/usr/bin/firefox-sailfish
 ln -s ../share/%{name}/ouvrir-lien %{buildroot}/usr/bin/firefox-sailfish-lien
 # The app grid entry belongs to the package, so that Sailfish offers to
