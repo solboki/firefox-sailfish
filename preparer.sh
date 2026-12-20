@@ -12,7 +12,8 @@ command -v flatpak >/dev/null || { dire "Flatpak n'est pas installé : voir READ
 
 echo "== Firefox (Flathub)"
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user -y --noninteractive flathub $APP
+# (already there when only Flatpak itself had gone missing)
+flatpak info --user $APP >/dev/null 2>&1 || flatpak install --user -y --noninteractive flathub $APP
 
 dire "== Pilotes graphiques du téléphone (extension GL)" "== Phone graphics drivers (GL extension)"
 SYNC=/usr/share/flatpak-runner/scripts/flatpak-extension-hybris

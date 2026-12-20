@@ -7,8 +7,11 @@ EXT=/usr/lib/aarch64-linux-gnu/GL/host
 
 # Installed from the RPM package: Firefox itself comes from Flathub, fetched
 # for the user at the first start behind a small progress screen (qml/).
-if [ ! -d "$HOME/.local/share/flatpak/app/org.mozilla.firefox" ]; then
+# The same screen offers to install Flatpak itself when it is missing, also
+# when it was removed after Firefox was fetched.
+if [ ! -d "$HOME/.local/share/flatpak/app/org.mozilla.firefox" ] || ! command -v flatpak >/dev/null || [ ! -d /usr/share/flatpak-runner ]; then
     [ "$ICI" = /usr/share/firefox-sailfish ] && sailfish-qml firefox-sailfish
+    command -v flatpak >/dev/null || { echo "Flatpak is not installed (see README.md)" >&2; exit 1; }
     [ -d "$HOME/.local/share/flatpak/app/org.mozilla.firefox" ] || { echo "Firefox is not installed (see README.md)" >&2; exit 1; }
 fi
 
