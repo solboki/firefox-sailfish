@@ -1,0 +1,45 @@
+name: Firefox watch
+
+# Once a day: when Flathub publishes a major version of Firefox newer than
+# the one named in firefox-valide, an issue is opened (once per major
+# version). It reminds that the version is to be tested, and firefox-valide
+# updated in a release, before the users are offered it (mise_a_jour.py).
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare Flathub with firefox-valide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          derniere=$(curl -fsS -m 30 https://flathub.org/api/v2/appstream/org.mozilla.firefox \
+            | python3 -c "import sys, json; v = [r['version'] for r in json.load(sys.stdin)['releases'] if r.get('type', 'stable') == 'stable']; print(max(v, key=lambda x: [int(''.join(c for c in m if c.isdigit()) or 0) for m in x.split('.')]))")
+          validee=$(sed -n 's/^majeure=//p' firefox-valide)
+          majeure=${derniere%%.*}
+          echo "Flathub: $derniere, tested major version: $validee"
+          case "$majeure$validee" in *[!0-9]*|"") echo "unexpected version numbers" >&2; exit 1 ;; esac
+          [ "$majeure" -gt "$validee" ] || exit 0
+          titre="Firefox $majeure to test"
+          if gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "\"$titre\" in:title" --json title --jq '.[].title' | grep -qxF "$titre"; then
+            echo "issue already opened"
+            exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$titre" --body "Flathub now publishes Firefox $derniere; the last major version tested with the Sailfish interface is $validee.
+
+          To do:
+          - close Firefox and run \`sh /usr/share/firefox-sailfish/mettre_a_jour.sh\`;
+          - check the interface (bars, main menu, \"See more\", extension popups, button chooser, landscape);
+          - adapt what broke, then name the version in \`firefox-valide\` and publish a release.
+
+          Left untested, this version is offered to the users with a warning three weeks after they first see it."
