@@ -1,0 +1,6 @@
+[Unit]
+Description=Firefox for Sailfish: installs Flatpak when the user asks for it
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/share/firefox-sailfish/prerequis.sh

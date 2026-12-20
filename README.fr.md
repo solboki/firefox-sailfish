@@ -47,21 +47,38 @@ la Fondation Mozilla.
 
 - Sailfish OS sur aarch64 (mis au point sur Sailfish OS 5.2).
 - `flatpak` et `flatpak-runner` (paquets de rinigus, dépôt OBS
-  `home:rinigus:flatpak`), `python3-dbus`, `python3-gobject`. C'est la seule
-  étape qui demande root (`devel-su`).
+  `home:rinigus:flatpak`). Sailfish ne les fournit pas : voir l'avertissement
+  ci-dessous.
+
+> **À lire avant d'installer : un dépôt de logiciels est ajouté à votre
+> téléphone.** Firefox fonctionne grâce à Flatpak, qui ne fait pas partie de
+> Sailfish OS. Si Flatpak manque, le premier démarrage de l'application
+> **demande votre accord**, puis ajoute le dépôt de rinigus
+> (`https://repo.sailfishos.org/obs/home:/rinigus:/flatpak/`) aux sources de
+> logiciels du téléphone et en installe les paquets `flatpak` et
+> `flatpak-runner`, en root. Rien n'est ajouté sans cet accord. Le dépôt et
+> ces deux paquets **restent sur le téléphone**, et sont mis à jour par ce
+> dépôt, même après la désinstallation de Firefox. Pour les retirer :
+> `devel-su pkcon remove flatpak flatpak-runner` et
+> `devel-su ssu rr rinigus-flatpak`.
 
 ## Installation
 
 Soit avec le paquet RPM de la
-[dernière version](https://github.com/solboki/firefox-sailfish/releases/latest).
-Le dépôt ci-dessus s'active une fois (première ligne) ; `flatpak`,
-`flatpak-runner` et les autres dépendances sont ensuite installés avec le
-paquet :
+[dernière version](https://github.com/solboki/firefox-sailfish/releases/latest) :
+
+```sh
+devel-su pkcon install-local firefox-sailfish-*.rpm
+```
+
+Au premier démarrage, l'application propose d'installer Flatpak s'il manque
+(voir l'avertissement ci-dessus). Pour le faire soi-même, avant le premier
+démarrage :
 
 ```sh
 devel-su ssu ar rinigus-flatpak https://repo.sailfishos.org/obs/home:/rinigus:/flatpak/sailfish_latest_aarch64/
 devel-su pkcon refresh
-devel-su pkcon install-local firefox-sailfish-*.rpm
+devel-su pkcon install flatpak flatpak-runner
 ```
 
 Firefox lui-même est alors récupéré sur Flathub, pour l'utilisateur, au
@@ -76,8 +93,7 @@ conservé, et `rm -rf ~/.var/app/org.mozilla.firefox` l'efface.
 
 Avec [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon), scannez ce code
 (ou ajoutez `https://github.com/solboki/firefox-sailfish`) pour installer le
-paquet et suivre ses mises à jour ; le dépôt ci-dessus doit d'abord être
-activé, Harpoon ne fournissant pas Flatpak.
+paquet et suivre ses mises à jour.
 
 Soit depuis un clone, sans root :
 
@@ -139,6 +155,7 @@ mises à jour seul (ni proposition ni blocage) :
 | `preparer.sh`, `lanceur.sh`, `qml/`, `rpm/` | installation par utilisateur (Firefox depuis Flathub, lanceurs), écran de premier démarrage et spec du paquet RPM |
 | `suivi_volume.py` | fait suivre au son de Firefox le volume des médias de Sailfish (touches de volume) |
 | `suivi_ambiance.py` | fait suivre aux couleurs de Firefox un changement d'ambiance |
+| `prerequis.sh` | installe Flatpak s'il manque, à la demande de l'écran de premier démarrage (service root du paquet) |
 | `mise_a_jour.py`, `mettre_a_jour.sh`, `firefox-valide` | mises à jour de Firefox lui-même : quoi proposer, la mise à jour, la version essayée |
 | `marionette.py`, `appui`, `ecouteurs.js`, `mesure_cadence.py` | outils de diagnostic |
 

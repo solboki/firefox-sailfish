@@ -8,13 +8,15 @@ AutoReqProv: no
 
 Name:       firefox-sailfish
 Summary:    Firefox (official Flathub build) adapted to Sailfish OS
-Version:    0.4.0
+Version:    0.4.1
 Release:    1
 License:    MPL-2.0
 URL:        https://github.com/solboki/firefox-sailfish
 Source0:    %{name}-%{version}.tar.gz
-Requires:   flatpak
-Requires:   flatpak-runner
+# flatpak and flatpak-runner are needed too, but come from a repository that
+# Sailfish does not know: required here, the package could not be installed
+# at all without it. The first-start screen offers to install them
+# (prerequis.sh).
 Requires:   python3-base
 Requires:   python3-dbus
 Requires:   python3-gobject
@@ -36,13 +38,18 @@ Independent project, not affiliated with Mozilla or Jolla.
 %install
 d=%{buildroot}/usr/share/%{name}
 install -d $d/qml %{buildroot}/usr/bin
-install -m 0755 firefox-sailfish ouvrir-lien preparer.sh lanceur.sh mettre_a_jour.sh appui wl-relais.py $d/
+install -m 0755 firefox-sailfish ouvrir-lien preparer.sh lanceur.sh mettre_a_jour.sh prerequis.sh appui wl-relais.py $d/
 install -m 0644 maliit_pont.py rotation.py preparer_profil.py suivi_volume.py suivi_ambiance.py \
     mise_a_jour.py firefox-valide \
     marionette.py mesure_cadence.py ecouteurs.js $d/
 cp -r profil $d/
 chmod -R u=rwX,go=rX $d/profil
 install -m 0644 qml/firefox-sailfish.qml qml/premier.py $d/qml/
+# Flatpak installed on request (prerequis.sh): the screen creates a file, a
+# path unit starts the root service.
+install -D -m 0644 rpm/firefox-sailfish-prerequis.service %{buildroot}/usr/lib/systemd/system/firefox-sailfish-prerequis.service
+install -D -m 0644 rpm/firefox-sailfish-prerequis.path %{buildroot}/usr/lib/systemd/system/firefox-sailfish-prerequis.path
+install -D -m 0644 rpm/firefox-sailfish.tmpfiles %{buildroot}/usr/lib/tmpfiles.d/firefox-sailfish.conf
 ln -s ../share/%{name}/firefox-sailfish %{buildroot}/usr/bin/firefox-sailfish
 ln -s ../share/%{name}/ouvrir-lien %{buildroot}/usr/bin/firefox-sailfish-lien
 # The app grid entry belongs to the package, so that Sailfish offers to
@@ -58,6 +65,9 @@ done
 # by Firefox's own, shaped on the phone. The hidden launcher for links is the
 # user's file.
 %post
+systemd-tmpfiles --create /usr/lib/tmpfiles.d/firefox-sailfish.conf >/dev/null 2>&1 || :
+systemctl daemon-reload >/dev/null 2>&1 || :
+systemctl enable --now firefox-sailfish-prerequis.path >/dev/null 2>&1 || :
 u=$(getent passwd 100000 | cut -d: -f1)
 if [ -n "$u" ]; then
     chown "$u" /usr/share/applications/firefox-sailfish.desktop /usr/share/icons/hicolor/*/apps/firefox-sailfish.png || :
@@ -67,8 +77,14 @@ fi
 # Uninstalling also removes Firefox itself (the Flatpak) and what this package
 # put in the user's folder. The profile (bookmarks, passwords, history) is
 # kept: rm -rf ~/.var/app/org.mozilla.firefox erases it.
+%preun
+if [ "$1" = 0 ]; then
+    systemctl disable --now firefox-sailfish-prerequis.path >/dev/null 2>&1 || :
+fi
+
 %postun
 if [ "$1" = 0 ]; then
+    systemctl daemon-reload >/dev/null 2>&1 || :
     u=$(getent passwd 100000 | cut -d: -f1)
     h=$(getent passwd 100000 | cut -d: -f6)
     if [ -n "$u" ] && [ -n "$h" ]; then
@@ -92,5 +108,8 @@ fi
 /usr/bin/firefox-sailfish
 /usr/bin/firefox-sailfish-lien
 /usr/share/%{name}
+/usr/lib/systemd/system/firefox-sailfish-prerequis.service
+/usr/lib/systemd/system/firefox-sailfish-prerequis.path
+/usr/lib/tmpfiles.d/firefox-sailfish.conf
 /usr/share/applications/firefox-sailfish.desktop
 /usr/share/icons/hicolor/*/apps/firefox-sailfish.png

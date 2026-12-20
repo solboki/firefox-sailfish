@@ -1,12 +1,15 @@
 """Screen of the RPM package (firefox-sailfish.qml). At the first start it
-runs preparer.sh and lanceur.sh; when the launcher has an update of Firefox
+offers to install Flatpak if it is missing (prerequis.sh, through a root
+service of the package), then runs preparer.sh and lanceur.sh; when the launcher has an update of Firefox
 to offer (mise_a_jour.py), it runs mettre_a_jour.sh once the user agrees.
 The output of the scripts is reported to the screen."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
+import time
 
 import pyotherside
 
@@ -39,6 +42,49 @@ def _executer(commande, *arguments, apres=None):
             pyotherside.send("ligne", str(e))
             code = 1
         pyotherside.send("fin", code)
+    threading.Thread(target=travail, daemon=True).start()
+
+
+DEMANDE = "/run/firefox-sailfish/demande"
+JOURNAL = "/run/firefox-sailfish-prerequis.log"
+
+
+def prerequis():
+    """True when Flatpak and flatpak-runner are installed."""
+    return bool(shutil.which("flatpak")) and os.path.isdir("/usr/share/flatpak-runner")
+
+
+def installer_prerequis():
+    """Asks the root service of the package (prerequis.sh) to install Flatpak
+    and flatpak-runner, follows its log, then goes on with Firefox."""
+    def travail():
+        code = 1
+        try:
+            debut = time.time()
+            with open(DEMANDE, "w"):
+                pass
+            vues = 0
+            while time.time() - debut < 1800:
+                time.sleep(1)
+                try:
+                    if os.path.getmtime(JOURNAL) < debut - 2:
+                        continue  # log of an earlier request
+                    lignes = [l.strip() for l in open(JOURNAL, errors="replace") if l.strip()]
+                except OSError:
+                    continue
+                for ligne in lignes[vues:]:
+                    if not ligne.startswith("fin "):
+                        pyotherside.send("ligne", ligne)
+                vues = len(lignes)
+                if lignes and lignes[-1].startswith("fin ") and not os.path.exists(DEMANDE):
+                    code = 0 if lignes[-1] == "fin 0" and prerequis() else 1
+                    break
+        except Exception as e:
+            pyotherside.send("ligne", str(e))
+        if code == 0:
+            lancer()
+        else:
+            pyotherside.send("fin", 2)
     threading.Thread(target=travail, daemon=True).start()
 
 

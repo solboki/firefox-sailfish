@@ -1,6 +1,7 @@
 // Screen of the RPM package, shown by the launcher before Firefox.
 // First start: Firefox is fetched from Flathub for the user (several hundred
 // megabytes), which takes a few minutes; the screen shows the progress.
+// If Flatpak itself is missing, the screen first asks before installing it.
 // Later: when an update of Firefox is to be offered (mise_a_jour.py), the
 // screen asks, then shows the progress the same way.
 // It closes by itself and lets the launcher start Firefox.
@@ -15,10 +16,19 @@ ApplicationWindow {
     property bool travail: false
     property var offre: ({})          // update offered; empty at the first start
     property bool maj: offre.version !== undefined
-    property bool question: maj && !travail && !echec
+    property bool manque: false       // Flatpak is not installed
+    property bool echecPrerequis: false
+    property bool question: (maj || manque) && !travail && !echec
+    property string commandes: "devel-su ssu ar rinigus-flatpak https://repo.sailfishos.org/obs/home:/rinigus:/flatpak/sailfish_latest_aarch64/\ndevel-su pkcon refresh\ndevel-su pkcon install flatpak flatpak-runner"
     property string ligne: ""
 
     function texte() {
+        if (echecPrerequis)
+            return fr ? "Flatpak n'a pas pu être installé. Vérifiez la connexion, ou installez-le depuis le Terminal avec les commandes ci-dessous, puis relancez Firefox."
+                      : "Flatpak could not be installed. Check the connection, or install it from the Terminal with the commands below, then start Firefox again."
+        if (manque && !travail)
+            return fr ? "Firefox a besoin de Flatpak, qui n'est pas installé sur ce téléphone."
+                      : "Firefox needs Flatpak, which is not installed on this phone."
         if (echec)
             return maj
                 ? (fr ? "La mise à jour a échoué. Vérifiez la connexion et l'espace libre ; elle sera proposée de nouveau."
@@ -59,7 +69,10 @@ ApplicationWindow {
                         visible: fenetre.question
                         font.pixelSize: Theme.fontSizeSmall
                         color: Theme.secondaryHighlightColor
-                        text: fenetre.offre.avertir
+                        text: fenetre.manque
+                            ? (fenetre.fr ? "« Installer » ajoute le dépôt de logiciels de rinigus (repo.sailfishos.org, home:rinigus:flatpak) aux sources de ce téléphone, puis installe les paquets flatpak et flatpak-runner. Ils resteront installés, et mis à jour par ce dépôt, même si Firefox est désinstallé."
+                                          : "\"Install\" adds rinigus's software repository (repo.sailfishos.org, home:rinigus:flatpak) to this phone's sources, then installs the packages flatpak and flatpak-runner. They stay installed, and updated from that repository, even if Firefox is uninstalled.")
+                            : fenetre.offre.avertir
                             ? (fenetre.fr ? "Cette version n'a pas encore été essayée avec l'interface Sailfish : une partie de l'interface peut mal fonctionner. La version installée ne reçoit plus de correctifs de sécurité."
                                           : "This version has not been tested with the Sailfish interface yet: part of the interface may misbehave. The installed version no longer gets security fixes.")
                             : (fenetre.fr ? "Elle apporte des correctifs de sécurité. Vos onglets et réglages sont conservés."
@@ -77,11 +90,26 @@ ApplicationWindow {
                         wrapMode: Text.Wrap
                         font.pixelSize: Theme.fontSizeSmall
                         color: Theme.secondaryColor
-                        text: fenetre.ligne
+                        text: fenetre.echecPrerequis ? fenetre.commandes + "\n\n" + fenetre.ligne : fenetre.ligne
                     }
                     Button {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        visible: fenetre.question
+                        visible: fenetre.question && fenetre.manque
+                        text: fenetre.fr ? "Installer" : "Install"
+                        onClicked: {
+                            fenetre.travail = true
+                            python.call("premier.installer_prerequis", [])
+                        }
+                    }
+                    Button {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: fenetre.question && fenetre.manque
+                        text: fenetre.fr ? "Annuler" : "Cancel"
+                        onClicked: Qt.quit()
+                    }
+                    Button {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: fenetre.question && fenetre.maj
                         text: fenetre.fr ? "Mettre à jour" : "Update"
                         onClicked: {
                             fenetre.travail = true
@@ -90,7 +118,7 @@ ApplicationWindow {
                     }
                     Button {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        visible: fenetre.question
+                        visible: fenetre.question && fenetre.maj
                         text: fenetre.fr ? "Plus tard" : "Later"
                         onClicked: python.call("premier.reporter", [], function () { Qt.quit() })
                     }
@@ -110,14 +138,23 @@ ApplicationWindow {
         Component.onCompleted: {
             addImportPath(Qt.resolvedUrl("."))
             setHandler("ligne", function (l) { fenetre.ligne = l })
-            setHandler("fin", function (code) { if (code === 0) Qt.quit(); else fenetre.echec = true })
+            setHandler("fin", function (code) {
+                if (code === 0) Qt.quit()
+                else { fenetre.echecPrerequis = code === 2; fenetre.echec = true }
+            })
             importModule("premier", function () {
                 call("premier.offre", [], function (o) {
                     fenetre.offre = o
-                    if (o.version === undefined) {
-                        fenetre.travail = true
-                        call("premier.lancer", [])
-                    }
+                    if (o.version !== undefined)
+                        return
+                    call("premier.prerequis", [], function (presents) {
+                        if (presents) {
+                            fenetre.travail = true
+                            call("premier.lancer", [])
+                        } else {
+                            fenetre.manque = true
+                        }
+                    })
                 })
             })
         }
