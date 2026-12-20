@@ -92,6 +92,29 @@ if absent; without it, the original icon is used). The cloned folder must
 stay in place. Update: `git pull`, then restart Firefox. Removal:
 `./install.sh --desinstaller` (Firefox goes too, the profile is kept).
 
+## Updates of Firefox
+
+Nothing updates a Flatpak by itself on Sailfish, and a new major version of
+Firefox can break the Sailfish interface. The package therefore handles the
+updates of Firefox itself:
+
+- **Minor updates** (161.0.1 → 161.0.2: security fixes) are offered at the
+  start of Firefox as soon as Flathub has them.
+- **A new major version** (161 → 162) is offered once a release of this
+  project has been tested with it, after the package is updated. Left
+  untested for three weeks, it is offered anyway, with a warning: the
+  previous one no longer gets security fixes.
+- Firefox is **masked** in Flatpak, so that a `flatpak update` run for
+  another application does not bring an untested version.
+
+The check runs at most once a day and asks Flathub for the latest version
+number; the offer shows at the next start, and "Later" postpones it by a day.
+
+To install the latest version yourself, tested or not, close Firefox and run
+`sh /usr/share/firefox-sailfish/mettre_a_jour.sh`. To manage the updates
+alone (no offer, no mask): `touch ~/.config/firefox-sailfish/mises-a-jour-libres`
+then `flatpak mask --user --remove org.mozilla.firefox`.
+
 ## How it works
 
 | File | Role |
@@ -108,6 +131,7 @@ stay in place. Update: `git pull`, then restart Firefox. Removal:
 | `preparer.sh`, `lanceur.sh`, `qml/`, `rpm/` | per-user installation (Firefox from Flathub, launchers), first-start screen and spec of the RPM package |
 | `suivi_volume.py` | makes Firefox's sound follow the Sailfish media volume (volume keys) |
 | `suivi_ambiance.py` | makes Firefox's colours follow a change of ambience |
+| `mise_a_jour.py`, `mettre_a_jour.sh`, `firefox-valide` | updates of Firefox itself: what to offer, the update, the tested version |
 | `marionette.py`, `appui`, `ecouteurs.js`, `mesure_cadence.py` | diagnostic tools |
 
 The display scale is computed from the screen width (375-point wide page);

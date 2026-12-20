@@ -96,6 +96,33 @@ absent ; sans lui, l'icône d'origine est utilisée). Le dossier
 cloné doit rester en place. Mise à jour : `git pull`, puis relancer Firefox.
 Retrait : `./install.sh --desinstaller` (Firefox part aussi, le profil est conservé).
 
+## Mises à jour de Firefox
+
+Rien ne met à jour un Flatpak de lui-même sur Sailfish, et une nouvelle
+version majeure de Firefox peut casser l'interface Sailfish. Le paquet
+s'occupe donc des mises à jour de Firefox lui-même :
+
+- **Les mises à jour mineures** (161.0.1 → 161.0.2 : correctifs de sécurité)
+  sont proposées au démarrage de Firefox dès que Flathub les publie.
+- **Une nouvelle version majeure** (161 → 162) est proposée une fois qu'une
+  version de ce projet a été essayée avec elle, après mise à jour du paquet.
+  Restée sans essai pendant trois semaines, elle est proposée quand même,
+  avec un avertissement : la précédente ne reçoit plus de correctifs de
+  sécurité.
+- Firefox est **bloqué** dans Flatpak (`flatpak mask`), pour qu'un
+  `flatpak update` lancé pour une autre application n'apporte pas une
+  version non essayée.
+
+La vérification a lieu au plus une fois par jour et demande à Flathub le
+numéro de la dernière version ; la proposition s'affiche au démarrage
+suivant, et « Plus tard » la repousse d'un jour.
+
+Pour installer soi-même la dernière version, essayée ou non, fermer Firefox
+et lancer `sh /usr/share/firefox-sailfish/mettre_a_jour.sh`. Pour gérer les
+mises à jour seul (ni proposition ni blocage) :
+`touch ~/.config/firefox-sailfish/mises-a-jour-libres` puis
+`flatpak mask --user --remove org.mozilla.firefox`.
+
 ## Fonctionnement
 
 | Fichier | Rôle |
@@ -112,6 +139,7 @@ Retrait : `./install.sh --desinstaller` (Firefox part aussi, le profil est conse
 | `preparer.sh`, `lanceur.sh`, `qml/`, `rpm/` | installation par utilisateur (Firefox depuis Flathub, lanceurs), écran de premier démarrage et spec du paquet RPM |
 | `suivi_volume.py` | fait suivre au son de Firefox le volume des médias de Sailfish (touches de volume) |
 | `suivi_ambiance.py` | fait suivre aux couleurs de Firefox un changement d'ambiance |
+| `mise_a_jour.py`, `mettre_a_jour.sh`, `firefox-valide` | mises à jour de Firefox lui-même : quoi proposer, la mise à jour, la version essayée |
 | `marionette.py`, `appui`, `ecouteurs.js`, `mesure_cadence.py` | outils de diagnostic |
 
 L'échelle d'affichage est calculée d'après la largeur de l'écran (page de

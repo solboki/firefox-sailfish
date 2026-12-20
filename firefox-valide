@@ -1,0 +1,7 @@
+# The Firefox this release was tested with. Minor updates of this major
+# version are offered as they come; a newer major waits for a release that
+# names it here. commit: Flathub commit of that version (aarch64), from
+# "flatpak info --user org.mozilla.firefox".
+majeure=161
+version=161.0.1
+commit=a67022035ecd9d823eefd46fc3364dab0f85138f3bb285a37647ce9a35578e76

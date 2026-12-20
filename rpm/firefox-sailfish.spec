@@ -8,7 +8,7 @@ AutoReqProv: no
 
 Name:       firefox-sailfish
 Summary:    Firefox (official Flathub build) adapted to Sailfish OS
-Version:    0.3.1
+Version:    0.4.0
 Release:    1
 License:    MPL-2.0
 URL:        https://github.com/solboki/firefox-sailfish
@@ -36,8 +36,9 @@ Independent project, not affiliated with Mozilla or Jolla.
 %install
 d=%{buildroot}/usr/share/%{name}
 install -d $d/qml %{buildroot}/usr/bin
-install -m 0755 firefox-sailfish ouvrir-lien preparer.sh lanceur.sh appui wl-relais.py $d/
+install -m 0755 firefox-sailfish ouvrir-lien preparer.sh lanceur.sh mettre_a_jour.sh appui wl-relais.py $d/
 install -m 0644 maliit_pont.py rotation.py preparer_profil.py suivi_volume.py suivi_ambiance.py \
+    mise_a_jour.py firefox-valide \
     marionette.py mesure_cadence.py ecouteurs.js $d/
 cp -r profil $d/
 chmod -R u=rwX,go=rX $d/profil
@@ -71,7 +72,7 @@ if [ "$1" = 0 ]; then
     u=$(getent passwd 100000 | cut -d: -f1)
     h=$(getent passwd 100000 | cut -d: -f6)
     if [ -n "$u" ] && [ -n "$h" ]; then
-        su "$u" -c "flatpak uninstall --user -y --noninteractive org.mozilla.firefox; flatpak uninstall --user -y --noninteractive --unused" >/dev/null 2>&1 || :
+        su "$u" -c "flatpak mask --user --remove org.mozilla.firefox; flatpak uninstall --user -y --noninteractive org.mozilla.firefox; flatpak uninstall --user -y --noninteractive --unused" >/dev/null 2>&1 || :
         rm -f "$h/.local/share/applications/firefox-sailfish.desktop" \
               "$h/.local/share/applications/firefox-sailfish-lien.desktop" \
               "$h/.local/share/icons/firefox-sailfish.png"

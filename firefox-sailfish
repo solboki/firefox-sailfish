@@ -12,6 +12,13 @@ if [ ! -d "$HOME/.local/share/flatpak/app/org.mozilla.firefox" ]; then
     [ -d "$HOME/.local/share/flatpak/app/org.mozilla.firefox" ] || { echo "Firefox is not installed (see README.md)" >&2; exit 1; }
 fi
 
+# An update of Firefox itself is offered here, before Firefox starts (found by
+# the check further down, at an earlier start). Package only: the screen is
+# the package's.
+if [ "$ICI" = /usr/share/firefox-sailfish ] && ! flatpak ps --columns=application 2>/dev/null | grep -q '^org.mozilla.firefox$'; then
+    OFFRE="$(python3 "$ICI/mise_a_jour.py" proposition 2>/dev/null)" && FIREFOX_SAILFISH_OFFRE="$OFFRE" sailfish-qml firefox-sailfish
+fi
+
 # Mobile settings, Sailfish style and ambience colours, at every start.
 python3 "$ICI/preparer_profil.py" &
 PREPARATION=$!
@@ -41,6 +48,8 @@ VOLUME=$!
 python3 "$ICI/suivi_ambiance.py" &
 AMBIANCE=$!
 trap 'kill $RELAIS $VOLUME $AMBIANCE 2>/dev/null; rm -f "$RUN/$NOM"' EXIT INT TERM
+# Looks for an update of Firefox, at most once a day (mise_a_jour.py).
+(sleep 20; python3 "$ICI/mise_a_jour.py" verifier) >/dev/null 2>&1 &
 i=0
 while [ ! -S "$RUN/$NOM" ] && [ $i -lt 100 ]; do i=$((i+1)); sleep 0.05; done
 wait $PREPARATION

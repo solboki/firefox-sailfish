@@ -31,6 +31,7 @@ if [ "$1" = "--desinstaller" ]; then
     rm -rf "$HOME/.local/share/flatpak/extension/org.mozilla.firefox.systemconfig"
     update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
     # Firefox itself goes too; its profile is kept
+    flatpak mask --user --remove org.mozilla.firefox >/dev/null 2>&1 || true
     flatpak uninstall --user -y --noninteractive org.mozilla.firefox 2>/dev/null || true
     flatpak uninstall --user -y --noninteractive --unused 2>/dev/null || true
     dire "Adaptation et Firefox retirés. Le profil (marque-pages, mots de passe, historique) est conservé : rm -rf ~/.var/app/org.mozilla.firefox pour l'effacer." "Adaptation and Firefox removed. The profile (bookmarks, passwords, history) is kept: rm -rf ~/.var/app/org.mozilla.firefox erases it."
