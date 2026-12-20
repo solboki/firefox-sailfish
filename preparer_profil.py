@@ -50,6 +50,15 @@ def echelle():
     v = os.environ.get("FIREFOX_SAILFISH_ECHELLE")
     if v:
         return v
+    # The resolution Lipstick uses now: some screens (4K Xperias) run at a
+    # lower one than their largest mode.
+    try:
+        cotes = [int(dconf("/lipstick/screen/primary/" + c, "0")) for c in ("width", "height")]
+        if min(cotes) > 0:
+            return "%.2f" % (min(cotes) / 375.0)
+    except ValueError:
+        pass
+    # otherwise, the largest mode of the screen
     largeurs = []
     for f in glob.glob("/sys/class/drm/*/modes"):
         try:
