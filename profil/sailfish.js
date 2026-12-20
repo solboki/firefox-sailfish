@@ -884,3 +884,33 @@ if (!window.sailfishT) {
   const horloge = setInterval(suivre, 3000);
   window.addEventListener("unload", () => clearInterval(horloge), { once: true });
 })();
+
+/* One window only. A popup window (opened by a page or an extension, or
+   brought back by the session) has no bars but the address: unusable on a
+   phone. Its tabs move to the main window, which closes it. */
+(function () {
+  if (window.toolbar.visible) {
+    return;
+  }
+  const prive = PrivateBrowsingUtils.isWindowPrivate(window);
+  const principale = () =>
+    BrowserWindowTracker.orderedWindows.find(
+      f => f != window && !f.closed && f.toolbar.visible && PrivateBrowsingUtils.isWindowPrivate(f) == prive
+    );
+  function reunir() {
+    const cible = principale();
+    if (!cible) {
+      return;
+    }
+    try {
+      for (const onglet of [...gBrowser.tabs]) {
+        cible.gBrowser.adoptTab(onglet, { selectTab: true });
+      }
+      cible.focus();
+    } catch (e) {
+      console.error("sailfish.js", "fenêtre unique", e);
+    }
+  }
+  // (the session, when it restores this window, fills it after its start)
+  window.delayedStartupPromise.then(() => setTimeout(reunir, 800));
+})();

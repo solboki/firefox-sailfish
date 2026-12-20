@@ -176,6 +176,9 @@ def main():
         # page opens.
         "browser.sessionstore.max_resumed_crashes": -1,
         "browser.sessionstore.resume_from_crash": reprise_session(),
+        # A phone shows one window: what a page opens as a separate window
+        # (window.open with a size) opens as a tab.
+        "browser.link.open_newwindow.restriction": 0,
         # Picture-in-picture needs a second, floating window: Sailfish has none.
         "media.videocontrols.picture-in-picture.enabled": False,
         "media.videocontrols.picture-in-picture.video-toggle.enabled": False,

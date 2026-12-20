@@ -666,6 +666,13 @@ class Session:
                 tampon = self.tampons_ecartes.pop(oid, 0)
                 if tampon:
                     apres.append(lambda: self.vers_client(message(tampon, 0)))
+            elif oid in self.parents_aplatis and op == 0:
+                # The window goes before its content (a closed second window):
+                # what the content still asks must no longer be sent to it, or
+                # Lipstick ends the connection ("invalid object") and Firefox
+                # with it.
+                self.aplaties.pop(self.parents_aplatis.pop(oid), None)
+                self.tampons_ecartes.pop(oid, None)
             if resultat is not None:
                 pass
             elif oid in self.ss_aplaties:
