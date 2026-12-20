@@ -252,6 +252,8 @@ panel toolbarseparator { margin: 0 !important; }
   border-bottom: 1px solid color-mix(in srgb, var(--sf-surbrillance) 30%, transparent);
 }
 .sailfish-titre { color: var(--sf-surbrillance); font-size: 16px; margin: 0; }
+/* heading added to the popups of extensions: ours, not the extension's colours */
+.sailfish-entete-ext { background: var(--sf-fond-menu); color: var(--sf-primaire); }
 .sailfish-fermer {
   appearance: none;
   min-width: 48px; min-height: 44px;

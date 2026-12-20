@@ -315,6 +315,36 @@ if (!window.sailfishT) {
   } catch (e) {
     console.error("sailfish: extension popups", e);
   }
+  // … and they get the heading of our own panels: the name of the extension
+  // and a button to close. As wide as the screen, and often as tall, they
+  // leave little room to press beside them.
+  window.addEventListener("WebExtPopupLoaded", evenement => {
+    try {
+      const navigateur = evenement.target;
+      const vue = navigateur.closest("panelview");
+      const pile = navigateur.closest(".webextension-popup-stack");
+      if (!vue || !pile || pile.parentNode != vue || vue.querySelector(".sailfish-entete-ext")) {
+        return;
+      }
+      const entete = document.createXULElement("hbox");
+      entete.setAttribute("class", "sailfish-entete sailfish-entete-ext");
+      entete.setAttribute("align", "center");
+      const titre = document.createXULElement("label");
+      titre.setAttribute("class", "sailfish-titre");
+      titre.setAttribute("flex", "1");
+      titre.setAttribute("crop", "end");
+      titre.setAttribute("value", evenement.detail?.extension?.name || "");
+      const fermer = document.createXULElement("toolbarbutton");
+      fermer.setAttribute("class", "sailfish-fermer");
+      fermer.setAttribute("label", "✕");
+      fermer.setAttribute("tooltiptext", window.sailfishT("Fermer"));
+      fermer.addEventListener("command", () => vue.closest("panel")?.hidePopup());
+      entete.append(titre, fermer);
+      vue.insertBefore(entete, pile);
+    } catch (e) {
+      console.error("sailfish: extension popups", e);
+    }
+  });
   // (our own extension's button stays in Firefox's panel: the "Landscape
   // video" button stands for it)
   const estExt = id => id.endsWith("-browser-action") && !id.startsWith("paysage_firefox-sailfish");
