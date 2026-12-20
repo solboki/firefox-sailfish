@@ -46,20 +46,20 @@ la Fondation Mozilla.
 ## Prérequis
 
 - Sailfish OS sur aarch64 (mis au point sur Sailfish OS 5.2).
-- `flatpak` et `flatpak-runner` (paquets de rinigus, dépôt OBS
-  `home:rinigus:flatpak`). Sailfish ne les fournit pas : voir l'avertissement
-  ci-dessous.
+- `flatpak` (paquet de rinigus, dépôt OBS `home:rinigus:flatpak`). Sailfish
+  ne le fournit pas : voir l'avertissement ci-dessous. Flatpak Runner n'est
+  pas nécessaire.
 
 > **À lire avant d'installer : un dépôt de logiciels est ajouté à votre
 > téléphone.** Firefox fonctionne grâce à Flatpak, qui ne fait pas partie de
 > Sailfish OS. Si Flatpak manque, le premier démarrage de l'application
 > **demande votre accord**, puis ajoute le dépôt de rinigus
 > (`https://repo.sailfishos.org/obs/home:/rinigus:/flatpak/`) aux sources de
-> logiciels du téléphone et en installe les paquets `flatpak` et
-> `flatpak-runner`, en root. Rien n'est ajouté sans cet accord. Le dépôt et
-> ces deux paquets **restent sur le téléphone**, et sont mis à jour par ce
+> logiciels du téléphone et en installe le paquet `flatpak` et ses
+> dépendances, en root. Rien n'est ajouté sans cet accord. Le dépôt et
+> ces paquets **restent sur le téléphone**, et sont mis à jour par ce
 > dépôt, même après la désinstallation de Firefox. Pour les retirer :
-> `devel-su pkcon remove flatpak flatpak-runner` et
+> `devel-su pkcon remove flatpak` et
 > `devel-su ssu rr rinigus-flatpak`.
 
 ## Installation
@@ -78,7 +78,7 @@ démarrage :
 ```sh
 devel-su ssu ar rinigus-flatpak https://repo.sailfishos.org/obs/home:/rinigus:/flatpak/sailfish_latest_aarch64/
 devel-su pkcon refresh
-devel-su pkcon install flatpak flatpak-runner
+devel-su pkcon install flatpak
 ```
 
 Firefox lui-même est alors récupéré sur Flathub, pour l'utilisateur, au
@@ -155,6 +155,8 @@ mises à jour seul (ni proposition ni blocage) :
 | `preparer.sh`, `lanceur.sh`, `qml/`, `rpm/` | installation par utilisateur (Firefox depuis Flathub, lanceurs), écran de premier démarrage et spec du paquet RPM |
 | `suivi_volume.py` | fait suivre au son de Firefox le volume des médias de Sailfish (touches de volume) |
 | `suivi_ambiance.py` | fait suivre aux couleurs de Firefox un changement d'ambiance |
+| `pilotes.sh` | copie les pilotes graphiques du téléphone dans une extension GL de Flatpak (script du Flatpak Runner de rinigus, embarqué ici) |
+| `masquer_doublon.sh` | masque le second lanceur de Firefox que génère l'application « Flatpak », si elle est installée |
 | `prerequis.sh` | installe Flatpak s'il manque, à la demande de l'écran de premier démarrage (service root du paquet) |
 | `mise_a_jour.py`, `mettre_a_jour.sh`, `firefox-valide` | mises à jour de Firefox lui-même : quoi proposer, la mise à jour, la version essayée |
 | `marionette.py`, `appui`, `ecouteurs.js`, `mesure_cadence.py` | outils de diagnostic |

@@ -19,7 +19,7 @@ ApplicationWindow {
     property bool manque: false       // Flatpak is not installed
     property bool echecPrerequis: false
     property bool question: (maj || manque) && !travail && !echec
-    property string commandes: "devel-su ssu ar rinigus-flatpak https://repo.sailfishos.org/obs/home:/rinigus:/flatpak/sailfish_latest_aarch64/\ndevel-su pkcon refresh\ndevel-su pkcon install flatpak flatpak-runner"
+    property string commandes: "devel-su ssu ar rinigus-flatpak https://repo.sailfishos.org/obs/home:/rinigus:/flatpak/sailfish_latest_aarch64/\ndevel-su pkcon refresh\ndevel-su pkcon install flatpak"
     property string ligne: ""
 
     function texte() {
@@ -70,8 +70,8 @@ ApplicationWindow {
                         font.pixelSize: Theme.fontSizeSmall
                         color: Theme.secondaryHighlightColor
                         text: fenetre.manque
-                            ? (fenetre.fr ? "« Installer » ajoute le dépôt de logiciels de rinigus (repo.sailfishos.org, home:rinigus:flatpak) aux sources de ce téléphone, puis installe les paquets flatpak et flatpak-runner. Ils resteront installés, et mis à jour par ce dépôt, même si Firefox est désinstallé."
-                                          : "\"Install\" adds rinigus's software repository (repo.sailfishos.org, home:rinigus:flatpak) to this phone's sources, then installs the packages flatpak and flatpak-runner. They stay installed, and updated from that repository, even if Firefox is uninstalled.")
+                            ? (fenetre.fr ? "« Installer » ajoute le dépôt de logiciels de rinigus (repo.sailfishos.org, home:rinigus:flatpak) aux sources de ce téléphone, puis installe le paquet flatpak et ses dépendances. Ils resteront installés, et mis à jour par ce dépôt, même si Firefox est désinstallé."
+                                          : "\"Install\" adds rinigus's software repository (repo.sailfishos.org, home:rinigus:flatpak) to this phone's sources, then installs the package flatpak and its dependencies. They stay installed, and updated from that repository, even if Firefox is uninstalled.")
                             : fenetre.offre.avertir
                             ? (fenetre.fr ? "Cette version n'a pas encore été essayée avec l'interface Sailfish : une partie de l'interface peut mal fonctionner. La version installée ne reçoit plus de correctifs de sécurité."
                                           : "This version has not been tested with the Sailfish interface yet: part of the interface may misbehave. The installed version no longer gets security fixes.")

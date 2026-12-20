@@ -13,10 +13,11 @@ Release:    1
 License:    MPL-2.0
 URL:        https://github.com/solboki/firefox-sailfish
 Source0:    %{name}-%{version}.tar.gz
-# flatpak and flatpak-runner are needed too, but come from a repository that
-# Sailfish does not know: required here, the package could not be installed
-# at all without it. The first-start screen offers to install them
-# (prerequis.sh).
+# flatpak is needed too, but comes from a repository that Sailfish does not
+# know: required here, the package could not be installed at all without it.
+# The first-start screen offers to install it (prerequis.sh). Flatpak Runner
+# is not needed: its script for the graphics drivers is shipped (pilotes.sh).
+Requires:   rsync
 Requires:   python3-base
 Requires:   python3-dbus
 Requires:   python3-gobject
@@ -38,7 +39,7 @@ Independent project, not affiliated with Mozilla or Jolla.
 %install
 d=%{buildroot}/usr/share/%{name}
 install -d $d/qml %{buildroot}/usr/bin
-install -m 0755 firefox-sailfish ouvrir-lien preparer.sh lanceur.sh mettre_a_jour.sh prerequis.sh appui wl-relais.py $d/
+install -m 0755 firefox-sailfish ouvrir-lien preparer.sh lanceur.sh mettre_a_jour.sh prerequis.sh pilotes.sh masquer_doublon.sh appui wl-relais.py $d/
 install -m 0644 maliit_pont.py rotation.py preparer_profil.py suivi_volume.py suivi_ambiance.py \
     mise_a_jour.py firefox-valide \
     marionette.py mesure_cadence.py ecouteurs.js $d/
@@ -49,7 +50,16 @@ install -m 0644 qml/firefox-sailfish.qml qml/premier.py $d/qml/
 # path unit starts the root service.
 install -D -m 0644 rpm/firefox-sailfish-prerequis.service %{buildroot}/usr/lib/systemd/system/firefox-sailfish-prerequis.service
 install -D -m 0644 rpm/firefox-sailfish-prerequis.path %{buildroot}/usr/lib/systemd/system/firefox-sailfish-prerequis.path
+# Second launcher made by Flatpak Runner, hidden as soon as it appears
+# (masquer_doublon.sh): path unit of the user.
+install -D -m 0644 rpm/firefox-sailfish-doublon.service %{buildroot}/usr/lib/systemd/user/firefox-sailfish-doublon.service
+install -D -m 0644 rpm/firefox-sailfish-doublon.path %{buildroot}/usr/lib/systemd/user/firefox-sailfish-doublon.path
+install -d %{buildroot}/usr/lib/systemd/user/user-session.target.wants
+ln -s ../firefox-sailfish-doublon.path %{buildroot}/usr/lib/systemd/user/user-session.target.wants/firefox-sailfish-doublon.path
 install -D -m 0644 rpm/firefox-sailfish.tmpfiles %{buildroot}/usr/lib/tmpfiles.d/firefox-sailfish.conf
+/usr/lib/systemd/user/firefox-sailfish-doublon.service
+/usr/lib/systemd/user/firefox-sailfish-doublon.path
+/usr/lib/systemd/user/user-session.target.wants/firefox-sailfish-doublon.path
 ln -s ../share/%{name}/firefox-sailfish %{buildroot}/usr/bin/firefox-sailfish
 ln -s ../share/%{name}/ouvrir-lien %{buildroot}/usr/bin/firefox-sailfish-lien
 # The app grid entry belongs to the package, so that Sailfish offers to
@@ -80,6 +90,8 @@ fi
 %preun
 if [ "$1" = 0 ]; then
     systemctl disable --now firefox-sailfish-prerequis.path >/dev/null 2>&1 || :
+    u=$(getent passwd 100000 | cut -d: -f1)
+    [ -z "$u" ] || su "$u" -c "XDG_RUNTIME_DIR=/run/user/100000 systemctl --user stop firefox-sailfish-doublon.path" >/dev/null 2>&1 || :
 fi
 
 %postun
@@ -103,7 +115,7 @@ if [ "$1" = 0 ]; then
 fi
 
 %files
-%license LICENSE
+%license LICENSE LICENSE.flatpak-runner
 %doc README.md README.fr.md
 /usr/bin/firefox-sailfish
 /usr/bin/firefox-sailfish-lien
@@ -111,5 +123,8 @@ fi
 /usr/lib/systemd/system/firefox-sailfish-prerequis.service
 /usr/lib/systemd/system/firefox-sailfish-prerequis.path
 /usr/lib/tmpfiles.d/firefox-sailfish.conf
+/usr/lib/systemd/user/firefox-sailfish-doublon.service
+/usr/lib/systemd/user/firefox-sailfish-doublon.path
+/usr/lib/systemd/user/user-session.target.wants/firefox-sailfish-doublon.path
 /usr/share/applications/firefox-sailfish.desktop
 /usr/share/icons/hicolor/*/apps/firefox-sailfish.png

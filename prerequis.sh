@@ -1,7 +1,7 @@
 #!/bin/sh
-# Installs what the package needs and Sailfish does not provide: Flatpak and
-# flatpak-runner, from rinigus's repository, which is added to the phone's
-# software sources if missing.
+# Installs what the package needs and Sailfish does not provide: Flatpak,
+# from rinigus's repository, which is added to the phone's software sources
+# if missing.
 #
 # Runs as root, as the service firefox-sailfish-prerequis: the user agrees on
 # the first-start screen (qml/), which then creates the file
@@ -13,7 +13,7 @@ exec >/run/firefox-sailfish-prerequis.log 2>&1
 trap 'rm -f /run/firefox-sailfish/demande' EXIT
 DEPOT=https://repo.sailfishos.org/obs/home:/rinigus:/flatpak/sailfish_latest_aarch64/
 
-if command -v flatpak >/dev/null && [ -d /usr/share/flatpak-runner ]; then
+if command -v flatpak >/dev/null; then
     echo "fin 0"
     exit 0
 fi
@@ -23,9 +23,9 @@ if ! ssu lr | grep -q "home:/rinigus:/flatpak"; then
 fi
 echo "== pkcon refresh"
 pkcon refresh
-echo "== flatpak, flatpak-runner"
-pkcon install -y flatpak flatpak-runner
-if command -v flatpak >/dev/null && [ -d /usr/share/flatpak-runner ]; then
+echo "== flatpak"
+pkcon install -y flatpak
+if command -v flatpak >/dev/null; then
     echo "fin 0"
 else
     echo "fin 1"

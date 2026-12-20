@@ -30,10 +30,6 @@ fi
 
 # a new Firefox may come with a new runtime: the phone's graphics drivers
 # are prepared for it
-SYNC=/usr/share/flatpak-runner/scripts/flatpak-extension-hybris
-[ "$(uname -m)" = aarch64 ] && SYNC="$SYNC-aarch64"
-if [ -x "$SYNC" ]; then
-    dire "== Pilotes graphiques du téléphone (extension GL)" "== Phone graphics drivers (GL extension)"
-    "$SYNC"
-fi
+dire "== Pilotes graphiques du téléphone (extension GL)" "== Phone graphics drivers (GL extension)"
+sh "$ICI/pilotes.sh"
 flatpak uninstall --user -y --noninteractive --unused >/dev/null 2>&1 || true

@@ -9,7 +9,7 @@ EXT=/usr/lib/aarch64-linux-gnu/GL/host
 # for the user at the first start behind a small progress screen (qml/).
 # The same screen offers to install Flatpak itself when it is missing, also
 # when it was removed after Firefox was fetched.
-if [ ! -d "$HOME/.local/share/flatpak/app/org.mozilla.firefox" ] || ! command -v flatpak >/dev/null || [ ! -d /usr/share/flatpak-runner ]; then
+if [ ! -d "$HOME/.local/share/flatpak/app/org.mozilla.firefox" ] || ! command -v flatpak >/dev/null; then
     [ "$ICI" = /usr/share/firefox-sailfish ] && sailfish-qml firefox-sailfish
     command -v flatpak >/dev/null || { echo "Flatpak is not installed (see README.md)" >&2; exit 1; }
     [ -d "$HOME/.local/share/flatpak/app/org.mozilla.firefox" ] || { echo "Firefox is not installed (see README.md)" >&2; exit 1; }
@@ -21,6 +21,8 @@ fi
 if [ "$ICI" = /usr/share/firefox-sailfish ] && ! flatpak ps --columns=application 2>/dev/null | grep -q '^org.mozilla.firefox$'; then
     OFFRE="$(python3 "$ICI/mise_a_jour.py" proposition 2>/dev/null)" && FIREFOX_SAILFISH_OFFRE="$OFFRE" sailfish-qml firefox-sailfish
 fi
+
+sh "$ICI/masquer_doublon.sh" --une-fois
 
 # Mobile settings, Sailfish style and ambience colours, at every start.
 python3 "$ICI/preparer_profil.py" &

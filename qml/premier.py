@@ -50,13 +50,13 @@ JOURNAL = "/run/firefox-sailfish-prerequis.log"
 
 
 def prerequis():
-    """True when Flatpak and flatpak-runner are installed."""
-    return bool(shutil.which("flatpak")) and os.path.isdir("/usr/share/flatpak-runner")
+    """True when Flatpak is installed."""
+    return bool(shutil.which("flatpak"))
 
 
 def installer_prerequis():
-    """Asks the root service of the package (prerequis.sh) to install Flatpak
-    and flatpak-runner, follows its log, then goes on with Firefox."""
+    """Asks the root service of the package (prerequis.sh) to install
+    Flatpak, follows its log, then goes on with Firefox."""
     def travail():
         code = 1
         try:

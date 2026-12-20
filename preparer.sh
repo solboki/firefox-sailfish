@@ -16,10 +16,4 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 flatpak info --user $APP >/dev/null 2>&1 || flatpak install --user -y --noninteractive flathub $APP
 
 dire "== Pilotes graphiques du téléphone (extension GL)" "== Phone graphics drivers (GL extension)"
-SYNC=/usr/share/flatpak-runner/scripts/flatpak-extension-hybris
-[ "$(uname -m)" = aarch64 ] && SYNC="$SYNC-aarch64"
-if [ -x "$SYNC" ]; then
-    "$SYNC"
-else
-    dire "flatpak-runner est absent : l'extension GL n'est pas préparée (voir README.fr.md)." "flatpak-runner is missing: the GL extension is not prepared (see README.md)." >&2
-fi
+sh "$(dirname "$(readlink -f "$0")")/pilotes.sh"

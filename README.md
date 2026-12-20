@@ -43,20 +43,20 @@ trademark of the Mozilla Foundation.
 ## Requirements
 
 - Sailfish OS on aarch64 (developed on Sailfish OS 5.2).
-- `flatpak` and `flatpak-runner` (rinigus' packages, OBS repository
-  `home:rinigus:flatpak`). Sailfish does not provide them: see the notice
-  below.
+- `flatpak` (rinigus' package, OBS repository `home:rinigus:flatpak`).
+  Sailfish does not provide it: see the notice below. Flatpak Runner is not
+  needed.
 
 > **Please read before installing: a software repository is added to your
 > phone.** Firefox runs through Flatpak, which is not part of Sailfish OS. If
 > Flatpak is missing, the first start of the app **asks for your agreement**,
 > then adds rinigus's repository
 > (`https://repo.sailfishos.org/obs/home:/rinigus:/flatpak/`) to the phone's
-> software sources and installs the packages `flatpak` and `flatpak-runner`
+> software sources and installs the package `flatpak` and its dependencies
 > from it, as root. Nothing is added without that agreement. The repository
-> and these two packages **stay on the phone**, and are updated from that
+> and these packages **stay on the phone**, and are updated from that
 > repository, even after Firefox is uninstalled. To remove them:
-> `devel-su pkcon remove flatpak flatpak-runner` and
+> `devel-su pkcon remove flatpak` and
 > `devel-su ssu rr rinigus-flatpak`.
 
 ## Installation
@@ -74,7 +74,7 @@ the notice above). To do it yourself instead, before the first start:
 ```sh
 devel-su ssu ar rinigus-flatpak https://repo.sailfishos.org/obs/home:/rinigus:/flatpak/sailfish_latest_aarch64/
 devel-su pkcon refresh
-devel-su pkcon install flatpak flatpak-runner
+devel-su pkcon install flatpak
 ```
 
 Firefox itself is then fetched from Flathub, for the user, the first time the
@@ -146,6 +146,8 @@ then `flatpak mask --user --remove org.mozilla.firefox`.
 | `preparer.sh`, `lanceur.sh`, `qml/`, `rpm/` | per-user installation (Firefox from Flathub, launchers), first-start screen and spec of the RPM package |
 | `suivi_volume.py` | makes Firefox's sound follow the Sailfish media volume (volume keys) |
 | `suivi_ambiance.py` | makes Firefox's colours follow a change of ambience |
+| `pilotes.sh` | copies the phone's graphics drivers to a Flatpak GL extension (script of rinigus' Flatpak Runner, shipped here) |
+| `masquer_doublon.sh` | hides the second launcher of Firefox that the "Flatpak" application generates, if installed |
 | `prerequis.sh` | installs Flatpak if missing, at the request of the first-start screen (root service of the package) |
 | `mise_a_jour.py`, `mettre_a_jour.sh`, `firefox-valide` | updates of Firefox itself: what to offer, the update, the tested version |
 | `marionette.py`, `appui`, `ecouteurs.js`, `mesure_cadence.py` | diagnostic tools |

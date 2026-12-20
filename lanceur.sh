@@ -106,3 +106,13 @@ Sandboxing=Disabled
 FIN
 mv -f "$APPLIS/.firefox-sailfish-lien.tmp" "$APPLIS/firefox-sailfish-lien.desktop"
 update-desktop-database "$APPLIS" 2>/dev/null || true
+
+# The "Flatpak" application (Flatpak Runner), if the user has it, makes a
+# second launcher for Firefox: hidden now, and whenever it comes back (path
+# unit of the package, started here without waiting for the next session).
+sh "$(dirname "$(readlink -f "$0")")/masquer_doublon.sh" --une-fois
+if [ -e /usr/lib/systemd/user/firefox-sailfish-doublon.path ]; then
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    systemctl --user daemon-reload 2>/dev/null || true
+    systemctl --user start firefox-sailfish-doublon.path 2>/dev/null || true
+fi
