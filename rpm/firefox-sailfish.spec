@@ -8,7 +8,7 @@ AutoReqProv: no
 
 Name:       firefox-sailfish
 Summary:    Firefox (official Flathub build) adapted to Sailfish OS
-Version:    0.4.1
+Version:    0.4.2
 Release:    1
 License:    MPL-2.0
 URL:        https://github.com/solboki/firefox-sailfish
@@ -89,6 +89,10 @@ if [ "$1" = 0 ]; then
     systemctl disable --now firefox-sailfish-prerequis.path >/dev/null 2>&1 || :
     u=$(getent passwd 100000 | cut -d: -f1)
     [ -z "$u" ] || su "$u" -c "XDG_RUNTIME_DIR=/run/user/100000 systemctl --user stop firefox-sailfish-doublon.path" >/dev/null 2>&1 || :
+    # Firefox still running would survive the removal of its files: the app
+    # grid icon would then only bring that old window back, and a package
+    # installed again could not start (invoker --single-instance).
+    [ -z "$u" ] || su "$u" -c "flatpak kill org.mozilla.firefox" >/dev/null 2>&1 || :
 fi
 
 %postun
