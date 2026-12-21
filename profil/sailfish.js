@@ -765,6 +765,34 @@ if (!window.sailfishT) {
   }
   window.sailfishPersonnaliser = personnaliser;
 
+  // Close button of the address suggestions: on a phone the list covers the
+  // page, and nothing but choosing a suggestion got out of it. It closes the
+  // list, gives the field its address back and returns to the page.
+  (function fermetureSuggestions() {
+    const vue = document.querySelector("#urlbar .urlbarView");
+    if (!vue || vue.querySelector(".sailfish-entete-adresse")) {
+      return;
+    }
+    const entete = document.createXULElement("hbox");
+    entete.setAttribute("class", "sailfish-entete sailfish-entete-adresse");
+    entete.setAttribute("pack", "end");
+    const fermer = document.createXULElement("toolbarbutton");
+    fermer.setAttribute("class", "sailfish-fermer");
+    fermer.setAttribute("label", "✕");
+    fermer.setAttribute("tooltiptext", t("Fermer"));
+    // "mousedown" would take the focus away from the field before the click
+    fermer.addEventListener("mousedown", e => e.preventDefault());
+    fermer.addEventListener("click", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      gURLBar.handleRevert();
+      gURLBar.view.close();
+      gBrowser.selectedBrowser.focus();
+    });
+    entete.append(fermer);
+    vue.prepend(entete);
+  })();
+
   // A long press on the bars used to open the desktop "Customize toolbar"
   // menu; we replace it (except in the address field, which keeps its
   // copy/paste menu).

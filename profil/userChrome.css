@@ -130,21 +130,33 @@
 #urlbar[open] > .urlbar-background { inset: 0 !important; border-radius: 22px !important; }
 #urlbar .urlbarView {
   position: fixed !important;
-  inset: auto 0 52px 0 !important;
-  width: 100vw !important;
+  /* positioned against the address field, itself 8px away from each edge */
+  inset: auto 0 54px 0 !important;
+  width: auto !important;
   max-width: none !important;
-  max-height: calc(100vh - 64px) !important;
+  max-height: calc(100vh - 66px) !important;
   margin: 0 !important;
-  padding: 4px 0 !important;
+  padding: 0 0 4px !important;
   overflow-y: auto !important;
   background: var(--sf-fond-barre) !important;
   color: var(--sf-primaire) !important;
   border: none !important;
-  border-radius: 12px 12px 0 0 !important;
+  border-radius: 12px !important;
 }
+/* close button of the list, kept in sight while the list scrolls */
+.sailfish-entete-adresse {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--sf-fond-barre);
+  border-radius: 12px 12px 0 0;
+}
+.sailfish-entete-adresse > .sailfish-fermer { min-height: 36px; }
+/* the bar hides the text of its buttons: this one is nothing but its text */
+.sailfish-entete-adresse .toolbarbutton-text { display: flex !important; }
 #urlbar .urlbarView-background { display: none !important; }
-#urlbar .urlbarView-row { min-height: 48px !important; align-items: center !important; }
-#urlbar .urlbarView-row-inner { padding-block: 10px !important; }
+#urlbar .urlbarView-row { min-height: 40px !important; padding-block: 0 !important; align-items: center !important; }
+/* the group titles are hidden: no room left for them either */
+#urlbar .urlbarView-row[label] { margin-block-start: 0 !important; }
+#urlbar .urlbarView-row-inner { padding-block: 5px !important; }
 #urlbar .urlbarView-url, #urlbar .urlbarView-action { color: var(--sf-surbrillance) !important; }
 #urlbar .search-one-offs { display: none !important; }
 #urlbar .urlbarView-row { border-radius: 0 !important; }
