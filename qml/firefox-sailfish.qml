@@ -145,8 +145,13 @@ ApplicationWindow {
             importModule("premier", function () {
                 call("premier.offre", [], function (o) {
                     fenetre.offre = o
-                    if (o.version !== undefined)
+                    if (o.version !== undefined) {
+                        if (o.directe) {
+                            fenetre.travail = true
+                            call("premier.mettre_a_jour", [o.commit])
+                        }
                         return
+                    }
                     call("premier.prerequis", [], function (presents) {
                         if (presents) {
                             fenetre.travail = true

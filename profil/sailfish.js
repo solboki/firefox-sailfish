@@ -113,6 +113,37 @@ if (!window.sailfishT) {
       panneau.openPopupAtScreen(window.mozInnerScreenX, Math.max(window.mozInnerScreenY, bas - hauteur), false);
     });
     reglages.after(bouton);
+    // Update of Firefox itself: the launcher offers it at start, and again a
+    // day later when it was put off. Meanwhile this entry, present only
+    // while an update is pending, installs it at once: it leaves a request
+    // for the launcher and quits Firefox, which cannot be updated while it
+    // runs (mise_a_jour.py tells us about the update, in the profile).
+    const maj = xul("toolbarbutton", { id: "sailfish-maj-button", class: "subviewbutton", hidden: "true" });
+    maj.addEventListener("command", async () => {
+      const demande = Services.dirsvc.get("UChrm", Ci.nsIFile);
+      demande.append("mise-a-jour-demandee");
+      await IOUtils.writeUTF8(demande.path, "");
+      Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
+    });
+    bouton.after(maj);
+    const actualiser = async () => {
+      let version = "";
+      try {
+        version = (await (await fetch("resource://sailfish/mise-a-jour.json?" + Date.now())).json()).version || "";
+      } catch (ex) {
+        // no file: nothing pending
+      }
+      maj.setAttribute("label", t("Mettre à jour Firefox") + (version ? " (" + version + ")" : ""));
+      maj.hidden = !version;
+    };
+    // read now, so that the menu opens at its final height, and at every
+    // opening: the daily check may have found an update since
+    actualiser();
+    document.getElementById("appMenu-popup")?.addEventListener("popupshowing", e => {
+      if (e.target.id == "appMenu-popup") {
+        actualiser();
+      }
+    });
     return true;
   }
 

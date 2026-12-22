@@ -19,8 +19,14 @@ fi
 # the check further down, at an earlier start). Package only: the screen is
 # the package's.
 if [ "$ICI" = /usr/share/firefox-sailfish ] && ! flatpak ps --columns=application 2>/dev/null | grep -q '^org.mozilla.firefox$'; then
-    OFFRE="$(python3 "$ICI/mise_a_jour.py" proposition 2>/dev/null)" && FIREFOX_SAILFISH_OFFRE="$OFFRE" sailfish-qml firefox-sailfish
+    # FIREFOX_SAILFISH_MAJ: asked from the main menu of Firefox (see the end of
+    # this script); the update then starts without asking again, also when
+    # it was put off less than a day ago.
+    OFFRE="$(python3 "$ICI/mise_a_jour.py" proposition ${FIREFOX_SAILFISH_MAJ:+--maintenant} 2>/dev/null)" && FIREFOX_SAILFISH_OFFRE="$OFFRE" sailfish-qml firefox-sailfish
 fi
+unset FIREFOX_SAILFISH_MAJ
+# The main menu of Firefox shows an entry while an update is pending.
+[ "$ICI" = /usr/share/firefox-sailfish ] && python3 "$ICI/mise_a_jour.py" publier 2>/dev/null
 
 sh "$ICI/masquer_doublon.sh" --une-fois
 
@@ -75,3 +81,15 @@ WAYLAND_DISPLAY="$NOM" flatpak run --user \
     --env=HYBRIS_LD_LIBRARY_PATH=$EXT/libexec/droid-hybris/system/lib64:/usr/libexec/droid-hybris/system/lib64:/vendor/lib64:/system/lib64 \
     $FIREFOX_SAILFISH_FLATPAK_ARGS \
     org.mozilla.firefox "$@"
+CODE=$?
+
+# "Update Firefox" of the main menu (profil/sailfish.js) left a request and
+# quit Firefox, which cannot be updated while it runs: we start again from
+# the top, where the update screen now opens, then Firefox.
+if [ "$ICI" = /usr/share/firefox-sailfish ] && python3 "$ICI/mise_a_jour.py" demandee 2>/dev/null; then
+    kill $RELAIS $VOLUME $AMBIANCE 2>/dev/null
+    rm -f "$RUN/$NOM"
+    trap - EXIT INT TERM
+    FIREFOX_SAILFISH_MAJ=1 exec "$0"
+fi
+exit $CODE

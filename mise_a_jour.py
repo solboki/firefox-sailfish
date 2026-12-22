@@ -12,8 +12,12 @@ Firefox can break the Sailfish interface. So:
 
   mise_a_jour.py verifier      looks for an update (at most once a day)
   mise_a_jour.py proposition   exit status 0 when an update is to be offered
+                               (--maintenant: also when it was put off)
+  mise_a_jour.py publier       tells Firefox's main menu about the update
 The offer itself is the screen in qml/, shown by the launcher at the next
-start; mettre_a_jour.sh installs the update.
+start; mettre_a_jour.sh installs the update. An update put off ("Later")
+is offered again a day later; meanwhile the main menu of Firefox has an
+entry to install it at once (profil/sailfish.js).
 
 An empty file ~/.config/firefox-sailfish/mises-a-jour-libres turns all this
 off (no offer, no mask).
@@ -30,6 +34,11 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "firefox-sailfish")
 ETAT = os.path.join(CONFIG, "mise-a-jour.json")
 LIBRES = os.path.join(CONFIG, "mises-a-jour-libres")
+# what the main menu of Firefox reads, and where it leaves its request: the
+# profile is the only place both sides of the sandbox can reach
+PROFILS = os.path.expanduser("~/.var/app/" + APP + "/config/mozilla/firefox/*.default-release")
+MENU = "mise-a-jour.json"
+DEMANDE = "mise-a-jour-demandee"
 API = "https://flathub.org/api/v2/appstream/" + APP
 JOUR = 86400
 # a newer major version left untested this long is offered anyway, with a
@@ -151,20 +160,54 @@ def verifier(force=False):
     ecrire(etat)
 
 
-def offre():
-    """The update to offer now, or {}."""
+def offre(sans_delai=False):
+    """The update to offer now, or {}. sans_delai: also one put off less than
+    a day ago."""
     if os.path.exists(LIBRES):
         return {}
     etat = lire()
     o = etat.get("offre") or {}
     if not o.get("version"):
         return {}
-    if time.time() - etat.get("reportee", 0) < JOUR:
+    if not sans_delai and time.time() - etat.get("reportee", 0) < JOUR:
         return {}
     actuelle = installee()
     if not actuelle or numero(actuelle) >= numero(o["version"]):
         return {}
     return dict(o, installee=actuelle)
+
+
+def publier(depart=False):
+    """Writes the pending update where the main menu of Firefox reads it.
+    depart: at the start of Firefox, a request left by a session that did not
+    end normally is dropped."""
+    import glob
+
+    o = offre(sans_delai=True)
+    for profil in glob.glob(PROFILS):
+        chrome = os.path.join(profil, "chrome")
+        try:
+            os.makedirs(chrome, exist_ok=True)
+            with open(os.path.join(chrome, MENU), "w") as f:
+                json.dump({"version": o["version"]} if o else {}, f)
+            if depart and os.path.exists(os.path.join(chrome, DEMANDE)):
+                os.remove(os.path.join(chrome, DEMANDE))
+        except OSError:
+            pass
+
+
+def demandee():
+    """True when the menu entry was used; the request is taken."""
+    import glob
+
+    trouvee = False
+    for demande in glob.glob(os.path.join(PROFILS, "chrome", DEMANDE)):
+        trouvee = True
+        try:
+            os.remove(demande)
+        except OSError:
+            pass
+    return trouvee
 
 
 def reporter():
@@ -178,14 +221,20 @@ def faite():
     etat.pop("offre", None)
     etat.pop("reportee", None)
     ecrire(etat)
+    publier()
 
 
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else ""
     if action == "verifier":
         verifier("--force" in sys.argv)
+        publier()
+    elif action == "publier":
+        publier(depart=True)
+    elif action == "demandee":
+        sys.exit(0 if demandee() else 1)
     elif action == "proposition":
-        o = offre()
+        o = offre(sans_delai="--maintenant" in sys.argv)
         if o:
             print(json.dumps(o))
         sys.exit(0 if o else 1)

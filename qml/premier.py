@@ -21,7 +21,10 @@ LANCEURS = 'sh "$0/lanceur.sh" /usr/bin/firefox-sailfish /usr/bin/firefox-sailfi
 def offre():
     """The update to offer ({} at the first start): set by the launcher."""
     try:
-        return json.loads(os.environ.get("FIREFOX_SAILFISH_OFFRE") or "{}")
+        o = json.loads(os.environ.get("FIREFOX_SAILFISH_OFFRE") or "{}")
+        # asked from the main menu of Firefox: no question to ask again
+        o["directe"] = bool(o) and bool(os.environ.get("FIREFOX_SAILFISH_MAJ"))
+        return o
     except ValueError:
         return {}
 
